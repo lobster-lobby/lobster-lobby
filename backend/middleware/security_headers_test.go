@@ -31,7 +31,10 @@ func TestSecurityHeaders_Development(t *testing.T) {
 		t.Errorf("expected X-Frame-Options=DENY, got %q", got)
 	}
 	csp := w.Header().Get("Content-Security-Policy")
-	if !strings.Contains(csp, "default-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+	if !strings.Contains(csp, "default-src 'self'") ||
+		!strings.Contains(csp, "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com") ||
+		!strings.Contains(csp, "font-src 'self' data: https://fonts.gstatic.com") ||
+		!strings.Contains(csp, "frame-ancestors 'none'") {
 		t.Errorf("unexpected CSP header: %q", csp)
 	}
 	if got := w.Header().Get("Strict-Transport-Security"); got != "" {
@@ -51,7 +54,7 @@ func TestSecurityHeaders_ProductionHSTS(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
 	r.ServeHTTP(w, req)
 
-	if got := w.Header().Get("Strict-Transport-Security"); got != "max-age=31536000; includeSubDomains" {
+	if got := w.Header().Get("Strict-Transport-Security"); got != "max-age=31536000" {
 		t.Errorf("expected HSTS header in production, got %q", got)
 	}
 	if got := w.Header().Get("X-Content-Type-Options"); got != "nosniff" {

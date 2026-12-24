@@ -16,7 +16,7 @@ Thank you for your interest in making democracy work better! We welcome contribu
 
 ```bash
 # Prerequisites
-# - Go 1.22+
+# - Go 1.27.5+
 # - Node.js 20+
 # - MongoDB 7+
 # - Meilisearch 1.6+
@@ -28,6 +28,7 @@ cd lobster-lobby
 cd backend
 go mod download
 cp .env.example .env
+# Edit .env and set JWT_SECRET (at least 32 bytes, e.g. openssl rand -base64 32)
 go run cmd/server/main.go
 
 # Frontend

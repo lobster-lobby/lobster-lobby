@@ -148,6 +148,7 @@ cd backend
 
 # Copy and edit environment config
 cp .env.example .env
+# Set JWT_SECRET in .env (at least 32 bytes, e.g. openssl rand -base64 32)
 
 # Run the server (requires MongoDB + Meilisearch)
 go run ./cmd/server
@@ -155,6 +156,16 @@ go run ./cmd/server
 # Seed sample data
 go run ./cmd/seed
 ```
+
+#### Required Environment Variables
+
+The backend refuses to start if required security configuration is missing or invalid:
+
+| Variable | Required | Description |
+|---|---|---|
+| `ENV` | Always | Runtime environment. Must be one of `development`, `staging`, `production`, or `test`. |
+| `JWT_SECRET` | Always | Signing secret for JWT tokens. Must be at least 32 bytes (generate with `openssl rand -base64 32`). |
+| `CORS_ORIGINS` | Outside `development`/`test` | Comma-separated list of allowed CORS origins (for example, `https://lobsterlobby.ai`). Defaults to `http://localhost:5173` in `development` and `test`. |
 
 ### Frontend
 

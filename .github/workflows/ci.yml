@@ -31,7 +31,7 @@ jobs:
         run: GOFLAGS=-trimpath go test -race -count=1 ./... -timeout 120s
       - name: Vulnerability scan (govulncheck)
         working-directory: backend
-        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   frontend:
     name: Frontend (TypeScript)
@@ -61,6 +61,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
       - name: Scan for secrets (gitleaks)
         run: |
           set -euo pipefail
@@ -70,4 +72,4 @@ jobs:
           curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${TARBALL}" -o "/tmp/${TARBALL}"
           echo "${GITLEAKS_SHA256}  /tmp/${TARBALL}" | sha256sum -c -
           tar -xzf "/tmp/${TARBALL}" -C /tmp gitleaks
-          /tmp/gitleaks detect --config .gitleaks.toml --no-git --source . --redact --verbose
+          /tmp/gitleaks detect --config .gitleaks.toml --source . --redact --verbose
