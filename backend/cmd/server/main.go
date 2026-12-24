@@ -29,7 +29,10 @@ func main() {
 	}
 	defer logger.Sync()
 
-	cfg := config.Load()
+	cfg, err := config.Load()
+	if err != nil {
+		logger.Fatal("invalid configuration", zap.Error(err))
+	}
 
 	mongo, err := repository.Connect(cfg.MongoDBURI, cfg.MongoDBDatabase)
 	if err != nil {
@@ -202,6 +205,7 @@ func main() {
 	r := gin.New()
 	r.Use(middleware.Recovery(logger))
 	r.Use(middleware.Logger(logger))
+	r.Use(middleware.SecurityHeaders(cfg.Env))
 	r.Use(middleware.CORS(cfg.CORSOrigins))
 
 	r.GET("/health", handlers.Health)

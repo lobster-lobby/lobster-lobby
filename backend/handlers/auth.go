@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"strings"
@@ -20,14 +21,30 @@ var usernameRe = regexp.MustCompile(`^[a-zA-Z0-9_]{3,30}$`)
 
 const refreshCookieName = "refresh_token"
 
+// AuthUserStore abstracts user persistence for AuthHandler testability.
+type AuthUserStore interface {
+	FindByUsername(ctx context.Context, username string) (*models.User, error)
+	FindByEmail(ctx context.Context, email string) (*models.User, error)
+	FindByID(ctx context.Context, id bson.ObjectID) (*models.User, error)
+	Create(ctx context.Context, user *models.User) error
+	UpdateLastLogin(ctx context.Context, id bson.ObjectID) error
+}
+
+// RefreshTokenStore abstracts refresh token persistence for AuthHandler testability.
+type RefreshTokenStore interface {
+	Create(ctx context.Context, rt *repository.RefreshToken) error
+	FindByToken(ctx context.Context, token string) (*repository.RefreshToken, error)
+	DeleteByToken(ctx context.Context, token string) error
+}
+
 type AuthHandler struct {
-	users    *repository.UserRepository
-	tokens   *repository.RefreshTokenRepository
-	jwtSvc   *services.JWTService
+	users        AuthUserStore
+	tokens       RefreshTokenStore
+	jwtSvc       *services.JWTService
 	secureCookie bool
 }
 
-func NewAuthHandler(users *repository.UserRepository, tokens *repository.RefreshTokenRepository, jwtSvc *services.JWTService, env string) *AuthHandler {
+func NewAuthHandler(users AuthUserStore, tokens RefreshTokenStore, jwtSvc *services.JWTService, env string) *AuthHandler {
 	return &AuthHandler{users: users, tokens: tokens, jwtSvc: jwtSvc, secureCookie: env == "production"}
 }
 
@@ -202,7 +219,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	if err == nil && tokenVal != "" {
 		_ = h.tokens.DeleteByToken(c, tokenVal)
 	}
-	c.SetCookie(refreshCookieName, "", -1, "/api/auth", "", h.secureCookie, true)
+	h.setRefreshCookie(c, "", -1)
 	c.JSON(http.StatusOK, gin.H{"message": "logged out"})
 }
 
@@ -253,7 +270,19 @@ func (h *AuthHandler) issueTokenPair(c *gin.Context, user *models.User) (string,
 	// regular API calls — this limits the attack surface if XSS occurs.
 	// The token-refresh and logout endpoints both live under this path, so
 	// restricting the scope does not break any legitimate flow.
-	c.SetCookie(refreshCookieName, refresh, maxAge, "/api/auth", "", h.secureCookie, true)
+	h.setRefreshCookie(c, refresh, maxAge)
 
 	return access, nil
+}
+
+func (h *AuthHandler) setRefreshCookie(c *gin.Context, value string, maxAge int) {
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     refreshCookieName,
+		Value:    value,
+		Path:     "/api/auth",
+		MaxAge:   maxAge,
+		Secure:   h.secureCookie,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
 }

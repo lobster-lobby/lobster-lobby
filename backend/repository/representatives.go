@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"regexp"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -148,17 +149,10 @@ func (r *RepresentativeRepository) Delete(ctx context.Context, id bson.ObjectID)
 	return err
 }
 
-func (r *RepresentativeRepository) List(ctx context.Context, opts RepListOpts) ([]models.Representative, int64, error) {
-	if opts.Page < 1 {
-		opts.Page = 1
-	}
-	if opts.PerPage < 1 || opts.PerPage > 100 {
-		opts.PerPage = 20
-	}
-
+func buildRepListFilter(opts RepListOpts) bson.M {
 	filter := bson.M{}
 	if opts.Search != "" {
-		filter["name"] = bson.M{"$regex": opts.Search, "$options": "i"}
+		filter["name"] = bson.M{"$regex": regexp.QuoteMeta(opts.Search), "$options": "i"}
 	}
 	if opts.Party != "" {
 		filter["party"] = opts.Party
@@ -169,6 +163,18 @@ func (r *RepresentativeRepository) List(ctx context.Context, opts RepListOpts) (
 	if opts.Chamber != "" {
 		filter["chamber"] = opts.Chamber
 	}
+	return filter
+}
+
+func (r *RepresentativeRepository) List(ctx context.Context, opts RepListOpts) ([]models.Representative, int64, error) {
+	if opts.Page < 1 {
+		opts.Page = 1
+	}
+	if opts.PerPage < 1 || opts.PerPage > 100 {
+		opts.PerPage = 20
+	}
+
+	filter := buildRepListFilter(opts)
 
 	total, err := r.coll.CountDocuments(ctx, filter)
 	if err != nil {

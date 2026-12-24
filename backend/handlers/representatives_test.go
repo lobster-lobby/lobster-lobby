@@ -360,6 +360,95 @@ func TestRepUpdate_Success(t *testing.T) {
 	}
 }
 
+func TestRepUpdate_TypedNestedFields(t *testing.T) {
+	repID := bson.NewObjectID()
+	store := &mockRepStore{
+		rep: &models.Representative{ID: repID, Name: "Jane Doe", Party: "Democratic", State: "CA", Chamber: "senate"},
+	}
+	h := newRepHandler(store, &mockVoteStore{}, nil)
+
+	body := `{"title":"Senior Senator","contactInfo":{"phone":"555-0100","email":"office@example.gov"},"socialMedia":{"website":"https://example.gov"}}`
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPut, "/api/representatives/"+repID.Hex(), bytes.NewBufferString(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "id", Value: repID.Hex()}}
+
+	h.Update(c)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d; body: %s", w.Code, w.Body.String())
+	}
+	if store.updatedM["title"] != "Senior Senator" {
+		t.Errorf("expected title update, got %v", store.updatedM["title"])
+	}
+	ci, ok := store.updatedM["contactInfo"].(models.ContactInfo)
+	if !ok || ci.Phone != "555-0100" || ci.Email != "office@example.gov" {
+		t.Errorf("expected typed ContactInfo update, got %#v", store.updatedM["contactInfo"])
+	}
+	sm, ok := store.updatedM["socialMedia"].(map[string]string)
+	if !ok || sm["website"] != "https://example.gov" {
+		t.Errorf("expected typed SocialMedia update, got %#v", store.updatedM["socialMedia"])
+	}
+}
+
+func TestRepUpdate_RejectsUnknownAndInjectedFields(t *testing.T) {
+	repID := bson.NewObjectID()
+	payloads := []struct {
+		name string
+		body string
+	}{
+		{"_id injection", `{"_id":"000000000000000000000001","name":"Jane Smith"}`},
+		{"$set operator injection", `{"$set":{"role":"admin"}}`},
+		{"unknown role field", `{"role":"admin"}`},
+		{"mixed valid and unknown field", `{"name":"Jane Smith","externalIds":{"bioguideId":"X"}}`},
+	}
+
+	for _, tc := range payloads {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockRepStore{
+				rep: &models.Representative{ID: repID, Name: "Jane Doe", Party: "Democratic", State: "CA", Chamber: "senate"},
+			}
+			h := newRepHandler(store, &mockVoteStore{}, nil)
+
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPut, "/api/representatives/"+repID.Hex(), bytes.NewBufferString(tc.body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			c.Params = gin.Params{{Key: "id", Value: repID.Hex()}}
+
+			h.Update(c)
+
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400 for %s, got %d; body: %s", tc.name, w.Code, w.Body.String())
+			}
+			if store.updatedM != nil {
+				t.Errorf("expected Update not to be called for %s, got %v", tc.name, store.updatedM)
+			}
+		})
+	}
+}
+
+func TestRepUpdate_EmptyPayload(t *testing.T) {
+	repID := bson.NewObjectID()
+	store := &mockRepStore{
+		rep: &models.Representative{ID: repID, Name: "Jane Doe", Party: "Democratic", State: "CA", Chamber: "senate"},
+	}
+	h := newRepHandler(store, &mockVoteStore{}, nil)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPut, "/api/representatives/"+repID.Hex(), bytes.NewBufferString(`{}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "id", Value: repID.Hex()}}
+
+	h.Update(c)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for empty payload, got %d; body: %s", w.Code, w.Body.String())
+	}
+}
+
 func TestRepUpdate_NotFound(t *testing.T) {
 	store := &mockRepStore{rep: nil}
 	h := newRepHandler(store, &mockVoteStore{}, nil)

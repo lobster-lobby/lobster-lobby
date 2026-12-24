@@ -58,18 +58,42 @@ var allowedMimeTypes = map[string]bool{
 	"application/pdf": true,
 }
 
+// AssetStore abstracts asset repository operations for testability.
+type AssetStore interface {
+	Create(ctx context.Context, asset *models.CampaignAsset) error
+	GetByID(ctx context.Context, id string) (*models.CampaignAsset, error)
+	List(ctx context.Context, opts repository.AssetListOpts) ([]models.CampaignAsset, int64, error)
+	Update(ctx context.Context, id string, updates bson.M) (*models.CampaignAsset, error)
+	Delete(ctx context.Context, id string) error
+	IncrementDownload(ctx context.Context, id string) error
+	IncrementShare(ctx context.Context, id string, platform string) error
+	GetVote(ctx context.Context, assetID, userID string) (*models.AssetVote, error)
+	SetVote(ctx context.Context, assetID, userID string, value int) error
+	CountByCampaign(ctx context.Context, campaignID string) (int64, error)
+	GetBatchVotes(ctx context.Context, assetIDs []string, userID string) (map[string]int, error)
+}
+
+// AssetCampaignStore abstracts campaign repository operations used by AssetHandler.
+type AssetCampaignStore interface {
+	GetByID(ctx context.Context, id string) (*models.Campaign, error)
+	Update(ctx context.Context, id string, updates bson.M) (*models.Campaign, error)
+	IncrMetric(ctx context.Context, id string, field string, delta int) error
+	RecalcTrending(ctx context.Context, id string) error
+}
+
 type AssetHandler struct {
-	assets     *repository.AssetRepository
-	campaigns  *repository.CampaignRepository
+	assets     AssetStore
+	campaigns  AssetCampaignStore
 	users      *repository.UserRepository
 	events     *repository.CampaignEventRepository
 	activities *repository.CampaignActivityRepository
 	logger     *zap.Logger
+	dataDir    string
 }
 
 func NewAssetHandler(
-	assets *repository.AssetRepository,
-	campaigns *repository.CampaignRepository,
+	assets AssetStore,
+	campaigns AssetCampaignStore,
 	users *repository.UserRepository,
 	events *repository.CampaignEventRepository,
 	activities *repository.CampaignActivityRepository,
@@ -82,7 +106,59 @@ func NewAssetHandler(
 		events:     events,
 		activities: activities,
 		logger:     logger,
+		dataDir:    assetDataDir,
 	}
+}
+
+func (h *AssetHandler) baseDir() string {
+	if h.dataDir != "" {
+		return h.dataDir
+	}
+	return assetDataDir
+}
+
+func resolveAssetDir(baseDir string, campaignID, assetID bson.ObjectID) (string, error) {
+	if campaignID.IsZero() || assetID.IsZero() {
+		return "", fmt.Errorf("invalid asset identifiers")
+	}
+	absBase, err := filepath.Abs(baseDir)
+	if err != nil {
+		return "", err
+	}
+	dirPath := filepath.Join(absBase, campaignID.Hex(), assetID.Hex())
+	rel, err := filepath.Rel(absBase, dirPath)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
+		return "", fmt.Errorf("asset directory escapes base directory")
+	}
+	return dirPath, nil
+}
+
+func resolveAssetFilePath(baseDir string, asset *models.CampaignAsset) (string, string, error) {
+	if asset == nil {
+		return "", "", fmt.Errorf("asset is nil")
+	}
+	dirPath, err := resolveAssetDir(baseDir, asset.CampaignID, asset.ID)
+	if err != nil {
+		return "", "", err
+	}
+	normalized := strings.ReplaceAll(asset.FileName, "\\", "/")
+	safeName := filepath.Base(normalized)
+	if safeName == "" || safeName == "." || safeName == ".." {
+		return "", "", fmt.Errorf("invalid asset filename")
+	}
+	filePath := filepath.Join(dirPath, safeName)
+	rel, err := filepath.Rel(dirPath, filePath)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
+		return "", "", fmt.Errorf("asset file path escapes asset directory")
+	}
+	return filePath, safeName, nil
+}
+
+func safeHeaderFilename(name string) string {
+	name = strings.ReplaceAll(name, "\"", "")
+	name = strings.ReplaceAll(name, "\r", "")
+	name = strings.ReplaceAll(name, "\n", "")
+	return name
 }
 
 // CreateTextAsset handles POST /api/campaigns/:id/assets
@@ -277,8 +353,13 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 		return
 	}
 
-	// Create directory structure
-	dirPath := filepath.Join(assetDataDir, campaignID, asset.ID.Hex())
+	// Create directory structure from DB campaign ID and asset ID
+	dirPath, err := resolveAssetDir(h.baseDir(), campaign.ID, asset.ID)
+	if err != nil {
+		h.logger.Error("failed to resolve asset directory", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save file"})
+		return
+	}
 	if err := os.MkdirAll(dirPath, 0755); err != nil {
 		h.logger.Error("failed to create asset directory", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save file"})
@@ -305,7 +386,7 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	}
 
 	// Set file URL
-	asset.FileURL = fmt.Sprintf("/api/campaigns/%s/assets/%s/file", campaignID, asset.ID.Hex())
+	asset.FileURL = fmt.Sprintf("/api/campaigns/%s/assets/%s/file", campaign.ID.Hex(), asset.ID.Hex())
 	asset.FileName = safeFilename
 
 	if err := h.assets.Create(c, asset); err != nil {
@@ -317,7 +398,7 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	}
 
 	// Update campaign asset count
-	h.updateCampaignAssetCount(c, campaignID)
+	h.updateCampaignAssetCount(c, campaign.ID.Hex())
 
 	// Create asset_added event
 	h.createAssetAddedEvent(campaign.ID, asset)
@@ -371,6 +452,7 @@ func (h *AssetHandler) List(c *gin.Context) {
 
 // Get handles GET /api/campaigns/:id/assets/:assetId
 func (h *AssetHandler) Get(c *gin.Context) {
+	campaignID := c.Param("id")
 	assetID := c.Param("assetId")
 
 	asset, err := h.assets.GetByID(c, assetID)
@@ -379,7 +461,7 @@ func (h *AssetHandler) Get(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get asset"})
 		return
 	}
-	if asset == nil {
+	if asset == nil || asset.CampaignID.Hex() != campaignID {
 		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
 		return
 	}
@@ -387,7 +469,7 @@ func (h *AssetHandler) Get(c *gin.Context) {
 	// Get user vote if authenticated
 	userVote := 0
 	if userIDStr, exists := c.Get(middleware.ContextUserID); exists {
-		vote, _ := h.assets.GetVote(c, assetID, userIDStr.(string))
+		vote, _ := h.assets.GetVote(c, asset.ID.Hex(), userIDStr.(string))
 		if vote != nil {
 			userVote = vote.Value
 		}
@@ -405,7 +487,7 @@ func (h *AssetHandler) ServeFile(c *gin.Context) {
 	assetID := c.Param("assetId")
 
 	asset, err := h.assets.GetByID(c, assetID)
-	if err != nil || asset == nil {
+	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
 		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
 		return
 	}
@@ -415,14 +497,18 @@ func (h *AssetHandler) ServeFile(c *gin.Context) {
 		return
 	}
 
-	filePath := filepath.Join(assetDataDir, campaignID, assetID, asset.FileName)
+	filePath, safeName, err := resolveAssetFilePath(h.baseDir(), asset)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
+		return
+	}
 
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
 		return
 	}
 
-	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=\"%s\"", asset.FileName))
+	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=\"%s\"", safeHeaderFilename(safeName)))
 	c.File(filePath)
 }
 
@@ -432,27 +518,31 @@ func (h *AssetHandler) Download(c *gin.Context) {
 	assetID := c.Param("assetId")
 
 	asset, err := h.assets.GetByID(c, assetID)
-	if err != nil || asset == nil {
+	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
 		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
 		return
 	}
 
 	// Increment download count
-	if err := h.assets.IncrementDownload(c, assetID); err != nil {
+	if err := h.assets.IncrementDownload(c, asset.ID.Hex()); err != nil {
 		h.logger.Warn("failed to increment download count", zap.Error(err))
 	}
 
 	// Update campaign metrics
-	h.incrementCampaignDownloads(c, campaignID)
+	h.incrementCampaignDownloads(c, asset.CampaignID.Hex())
 
 	if asset.FileName != "" {
 		// File asset - serve file
-		filePath := filepath.Join(assetDataDir, campaignID, assetID, asset.FileName)
+		filePath, safeName, err := resolveAssetFilePath(h.baseDir(), asset)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
+			return
+		}
 		if _, err := os.Stat(filePath); os.IsNotExist(err) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
 			return
 		}
-		c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", asset.FileName))
+		c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", safeHeaderFilename(safeName)))
 		c.File(filePath)
 	} else {
 		// Text asset - return JSON
@@ -495,10 +585,11 @@ func (h *AssetHandler) BatchVotes(c *gin.Context) {
 
 // Vote handles POST /api/campaigns/:id/assets/:assetId/vote
 func (h *AssetHandler) Vote(c *gin.Context) {
+	campaignID := c.Param("id")
 	assetID := c.Param("assetId")
 
 	asset, err := h.assets.GetByID(c, assetID)
-	if err != nil || asset == nil {
+	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
 		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
 		return
 	}
@@ -540,7 +631,7 @@ func (h *AssetHandler) Share(c *gin.Context) {
 	assetID := c.Param("assetId")
 
 	asset, err := h.assets.GetByID(c, assetID)
-	if err != nil || asset == nil {
+	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
 		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
 		return
 	}
@@ -593,10 +684,11 @@ func (h *AssetHandler) Share(c *gin.Context) {
 
 // Update handles PATCH /api/campaigns/:id/assets/:assetId
 func (h *AssetHandler) Update(c *gin.Context) {
+	campaignID := c.Param("id")
 	assetID := c.Param("assetId")
 
 	asset, err := h.assets.GetByID(c, assetID)
-	if err != nil || asset == nil {
+	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
 		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
 		return
 	}
@@ -678,7 +770,7 @@ func (h *AssetHandler) Delete(c *gin.Context) {
 	assetID := c.Param("assetId")
 
 	asset, err := h.assets.GetByID(c, assetID)
-	if err != nil || asset == nil {
+	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
 		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
 		return
 	}
@@ -700,20 +792,21 @@ func (h *AssetHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	// Delete file if exists
+	// Delete file if exists using DB-derived path
 	if asset.FileName != "" {
-		dirPath := filepath.Join(assetDataDir, campaignID, assetID)
-		os.RemoveAll(dirPath)
+		if dirPath, err := resolveAssetDir(h.baseDir(), asset.CampaignID, asset.ID); err == nil {
+			os.RemoveAll(dirPath)
+		}
 	}
 
-	if err := h.assets.Delete(c, assetID); err != nil {
+	if err := h.assets.Delete(c, asset.ID.Hex()); err != nil {
 		h.logger.Error("failed to delete asset", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete asset"})
 		return
 	}
 
 	// Update campaign asset count
-	h.updateCampaignAssetCount(c, campaignID)
+	h.updateCampaignAssetCount(c, asset.CampaignID.Hex())
 
 	c.JSON(http.StatusOK, gin.H{"message": "asset deleted"})
 }
