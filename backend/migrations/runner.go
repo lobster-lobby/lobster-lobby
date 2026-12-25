@@ -17,7 +17,9 @@ const SchemaMigrationsCollection = "schema_migrations"
 
 // All returns all versioned migrations registered for the application.
 func All() []Migration {
-	return []Migration{}
+	return []Migration{
+		recalculatePollOptionCountsMigration(),
+	}
 }
 
 // Migration defines a single versioned, idempotent database migration step.

@@ -63,6 +63,6 @@ Individual targets:
 
 - **Standardized API Errors & Request IDs:** All HTTP error responses use `{ "error": "<message>", "code": "<STABLE_CODE>", "request_id": "<id>" }` via `middleware.WriteError` / `middleware.AbortWithError`. Every request carries an `X-Request-ID` header (preserved from the caller or generated automatically) that is included in access logs and error payloads.
 - **Size Limits:** Function and file length limits are enforced through `backend/.golangci.yml` (`funlen`, `revive` `file-length-limit`) and `frontend/eslint.config.js` (`max-lines`, `max-lines-per-function`). Never delete or shorten comments to work around size limits; refactor into focused units instead.
-- **Migrations:** Schema and index changes live in `backend/migrations/` as versioned, idempotent steps applied on startup and recorded in `schema_migrations`. No automatic TTL document expiry is active.
+- **Migrations:** Schema and index changes live in `backend/migrations/` as versioned, idempotent steps applied on startup and recorded in `schema_migrations`. Only expired `refresh_tokens` are removed automatically (via the TTL index on `expiresAt`); no other collection has automatic TTL document expiry.
 - **Licenses:** Third-party dependencies must use permissive OSI-approved licenses verified by `scripts/check-licenses.mjs`. Production frontend builds emit `dist/THIRD-PARTY-LICENSES.txt`.
 - **Secrets:** Never commit secrets, tokens, or private keys. CI runs `gitleaks` on every pull request.

@@ -43,6 +43,7 @@ func (h *UserHandler) GetProfile(c *gin.Context) {
 
 	user, err := h.users.FindByUsername(c, username)
 	if err != nil {
+		reqLog(c, zap.L()).Error("failed to fetch user profile", zap.String("username", username), zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to fetch user")
 		return
 	}
@@ -130,6 +131,7 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 		// Check if username is taken
 		existing, err := h.users.FindByUsername(c, req.Username)
 		if err != nil {
+			reqLog(c, zap.L()).Error("failed to verify username availability", zap.Error(err))
 			respondError(c, http.StatusInternalServerError, "failed to verify username availability")
 			return
 		}
@@ -148,6 +150,7 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 		// Check if email is taken
 		existing, err := h.users.FindByEmail(c, req.Email)
 		if err != nil {
+			reqLog(c, zap.L()).Error("failed to verify email availability", zap.Error(err))
 			respondError(c, http.StatusInternalServerError, "failed to verify email availability")
 			return
 		}
@@ -172,6 +175,7 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 	}
 
 	if err := h.users.Update(c, userID, username, email, displayName, req.Bio); err != nil {
+		reqLog(c, zap.L()).Error("failed to update user profile", zap.String("userId", userID.Hex()), zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to update profile")
 		return
 	}
@@ -179,6 +183,7 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 	// Fetch updated user
 	updatedUser, err := h.users.FindByID(c, userID)
 	if err != nil {
+		reqLog(c, zap.L()).Error("failed to load updated user profile", zap.String("userId", userID.Hex()), zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to load updated profile")
 		return
 	}
@@ -233,11 +238,13 @@ func (h *UserHandler) ChangePassword(c *gin.Context) {
 	// Hash new password
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), 12)
 	if err != nil {
+		reqLog(c, zap.L()).Error("failed to hash new password", zap.String("userId", userID.Hex()), zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "internal error")
 		return
 	}
 
 	if err := h.users.UpdatePassword(c, userID, string(hash)); err != nil {
+		reqLog(c, zap.L()).Error("failed to update password", zap.String("userId", userID.Hex()), zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to update password")
 		return
 	}
@@ -285,6 +292,7 @@ func (h *UserHandler) DeleteAccount(c *gin.Context) {
 	}
 
 	if err := h.users.Delete(c, userID); err != nil {
+		reqLog(c, zap.L()).Error("failed to delete user account", zap.String("userId", userID.Hex()), zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to delete account")
 		return
 	}

@@ -199,6 +199,7 @@ func (h *SummaryHandler) EndorsePoint(c *gin.Context) {
 	// Fetch user for verified status and rep tier
 	user, err := h.users.FindByID(c, userID)
 	if err != nil || user == nil {
+		reqLog(c, h.logger).Error("failed to fetch user for endorsement", zap.String("userId", userID.Hex()), zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to fetch user")
 		return
 	}

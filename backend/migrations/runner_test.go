@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,7 +178,19 @@ func TestRunnerRejectsInvalidDefinitions(t *testing.T) {
 }
 
 func TestAllRegistersNoTTLMigrations(t *testing.T) {
-	if got := All(); len(got) != 0 {
-		t.Fatalf("expected no default migrations registered, got %+v", got)
+	got := All()
+	if len(got) != 1 || got[0].Version != recalculatePollOptionCountsVersion {
+		t.Fatalf("expected [%s] registered, got %+v", recalculatePollOptionCountsVersion, got)
+	}
+	for _, m := range got {
+		if m.Up == nil {
+			t.Fatalf("migration %s has nil Up function", m.Version)
+		}
+		combined := strings.ToLower(m.Version + " " + m.Description)
+		for _, forbidden := range []string{"ttl", "expire", "delete", "purge"} {
+			if strings.Contains(combined, forbidden) {
+				t.Fatalf("unexpected TTL/deletion migration registered: %+v", m)
+			}
+		}
 	}
 }

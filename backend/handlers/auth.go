@@ -119,6 +119,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), 12)
 	if err != nil {
+		h.log(c).Error("failed to hash password during registration", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "internal error")
 		return
 	}
@@ -141,12 +142,14 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	if err := h.users.Create(c, user); err != nil {
+		h.log(c).Error("failed to create user", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create user")
 		return
 	}
 
 	access, err := h.issueTokenPair(c, user)
 	if err != nil {
+		h.log(c).Error("failed to issue tokens after registration", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to issue tokens")
 		return
 	}
@@ -207,6 +210,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 	access, err := h.issueTokenPair(c, user)
 	if err != nil {
+		h.log(c).Error("failed to issue tokens after login", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to issue tokens")
 		return
 	}
@@ -249,6 +253,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 
 	access, err := h.issueTokenPair(c, user)
 	if err != nil {
+		h.log(c).Error("failed to issue tokens during refresh", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to issue tokens")
 		return
 	}

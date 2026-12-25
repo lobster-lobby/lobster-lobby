@@ -60,6 +60,7 @@ func (h *RepresentativeHandler) List(c *gin.Context) {
 		}
 		officials, err := h.civic.LookupByAddress(c, address)
 		if err != nil {
+			reqLog(c, h.logger).Error("failed to lookup representatives by address", zap.Error(err))
 			respondError(c, http.StatusInternalServerError, "failed to lookup representatives")
 			return
 		}
@@ -269,6 +270,7 @@ func (h *RepresentativeHandler) Update(c *gin.Context) {
 	// Re-fetch updated representative
 	updated, err := h.reps.FindByID(c, id)
 	if err != nil {
+		reqLog(c, h.logger).Error("failed to fetch updated representative", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "updated but failed to fetch")
 		return
 	}

@@ -276,7 +276,7 @@ Before deploying a release with `scripts/deploy.sh`:
 
 ## Data Retention & Migrations
 
-Schema and index changes are managed by the versioned migration runner in `backend/migrations/`, which records applied versions in the `schema_migrations` collection on server startup. Only the versioned migration runner is active; no automatic TTL document expiry is configured.
+Schema and index changes are managed by the versioned migration runner in `backend/migrations/`, which records applied versions in the `schema_migrations` collection on server startup. Only expired `refresh_tokens` documents are removed automatically (via the TTL index on `expiresAt`); no other collection has automatic TTL document expiry.
 
 ## Security Considerations
 

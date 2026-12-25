@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.uber.org/zap"
 
 	"github.com/lobster-lobby/lobster-lobby/middleware"
 	"github.com/lobster-lobby/lobster-lobby/models"
@@ -48,6 +49,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 
 	fullKey, prefix, hash, err := h.apiKeySvc.GenerateKey()
 	if err != nil {
+		reqLog(c, zap.L()).Error("failed to generate API key", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to generate key")
 		return
 	}
@@ -70,6 +72,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 	}
 
 	if err := h.keys.Create(c, apiKey); err != nil {
+		reqLog(c, zap.L()).Error("failed to create API key", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create API key")
 		return
 	}
@@ -93,6 +96,7 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 
 	keys, err := h.keys.FindByUserID(c, userID)
 	if err != nil {
+		reqLog(c, zap.L()).Error("failed to list API keys", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list keys")
 		return
 	}
@@ -123,6 +127,7 @@ func (h *APIKeyHandler) Delete(c *gin.Context) {
 			respondError(c, http.StatusNotFound, "key not found")
 			return
 		}
+		reqLog(c, zap.L()).Error("failed to revoke API key", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to revoke key")
 		return
 	}
