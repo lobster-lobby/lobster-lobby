@@ -69,7 +69,7 @@ lobster-lobby/
 │   ├── config/              # Environment config loader
 │   ├── handlers/            # HTTP route handlers (one file per domain)
 │   ├── middleware/          # Request-ID, auth, logging, error, rate-limit middleware
-│   ├── migrations/          # Versioned MongoDB migrations and TTL retention indexes
+│   ├── migrations/          # Versioned MongoDB schema/index migrations
 │   ├── models/              # MongoDB document types
 │   ├── repository/          # DB access layer
 │   ├── services/            # Business logic
@@ -146,6 +146,7 @@ The table below shows which frontend pages fetch live data from the backend API 
 
 - **Docker** (with Docker Compose) for local MongoDB 7 and Meilisearch
 - **Go 1.27+** (`backend/go.mod`)
+- **golangci-lint `v2.16.0`** (required for `make lint` and `make check`)
 - **Node.js 22+** and **npm**
 
 ### 1. Start MongoDB and Meilisearch

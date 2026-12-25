@@ -109,7 +109,7 @@ func (h *ResearchHandler) Create(c *gin.Context) {
 
 	created, err := h.research.Create(c, research)
 	if err != nil {
-		h.logger.Error("failed to create research", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create research", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create research")
 		return
 	}
@@ -127,8 +127,8 @@ func (h *ResearchHandler) List(c *gin.Context) {
 
 	sort := c.DefaultQuery("sort", "newest")
 	researchType := c.Query("type")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	page := parseQueryInt(c, "page", 1)
+	limit := parseQueryInt(c, "limit", 20)
 	if limit > 50 {
 		limit = 50
 	}
@@ -142,7 +142,7 @@ func (h *ResearchHandler) List(c *gin.Context) {
 
 	items, total, err := h.research.List(c, policyID, sort, researchType, page, limit, userID)
 	if err != nil {
-		h.logger.Error("failed to list research", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list research", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list research")
 		return
 	}
@@ -182,7 +182,7 @@ func (h *ResearchHandler) GetByID(c *gin.Context) {
 
 	research, err := h.research.GetByID(c, policyID, researchID, userID)
 	if err != nil {
-		h.logger.Error("failed to get research", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get research", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get research")
 		return
 	}
@@ -255,7 +255,7 @@ func (h *ResearchHandler) Update(c *gin.Context) {
 			respondError(c, http.StatusForbidden, "you can only edit your own research")
 			return
 		}
-		h.logger.Error("failed to update research", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to update research", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to update research")
 		return
 	}
@@ -318,7 +318,7 @@ func (h *ResearchHandler) Vote(c *gin.Context) {
 
 	newValue, err := h.research.ToggleVote(c, userID, researchID, value)
 	if err != nil {
-		h.logger.Error("failed to vote on research", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to vote on research", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to record vote")
 		return
 	}

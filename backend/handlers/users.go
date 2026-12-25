@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/lobster-lobby/lobster-lobby/middleware"
@@ -55,7 +56,10 @@ func (h *UserHandler) GetProfile(c *gin.Context) {
 		bookmarkCount = len(user.Bookmarks)
 	}
 	// Profile activity stats are best-effort; zero-valued stats are acceptable if lookup fails.
-	stats, _ := h.activity.GetUserStats(c, user.ID, bookmarkCount)
+	stats, statsErr := h.activity.GetUserStats(c, user.ID, bookmarkCount)
+	if statsErr != nil {
+		reqLog(c, zap.L()).Warn("failed to load user profile stats", zap.String("userId", user.ID.Hex()), zap.Error(statsErr))
+	}
 
 	// Check if the requester is viewing their own profile
 	isOwnProfile := false

@@ -2,12 +2,12 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -20,7 +20,7 @@ import (
 )
 
 // createAssetAddedEvent creates a campaign event for an added asset.
-func (h *AssetHandler) createAssetAddedEvent(campaignID bson.ObjectID, asset *models.CampaignAsset) {
+func (h *AssetHandler) createAssetAddedEvent(c *gin.Context, campaignID bson.ObjectID, asset *models.CampaignAsset) {
 	if h.events == nil {
 		return
 	}
@@ -36,11 +36,12 @@ func (h *AssetHandler) createAssetAddedEvent(campaignID bson.ObjectID, asset *mo
 			"authorName": asset.CreatedByUsername,
 		},
 	}
+	log := reqLog(c, h.logger)
 	// Fire and forget
 	go func() {
 		ctx := context.Background()
 		if err := h.events.Create(ctx, event); err != nil {
-			h.logger.Warn("failed to create asset_added event", zap.Error(err))
+			log.Warn("failed to create asset_added event", zap.Error(err))
 		}
 	}()
 }
@@ -167,7 +168,7 @@ func (h *AssetHandler) CreateTextAsset(c *gin.Context) {
 
 	campaign, err := h.campaigns.GetByID(c, campaignID)
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
@@ -228,7 +229,7 @@ func (h *AssetHandler) CreateTextAsset(c *gin.Context) {
 	}
 
 	if err := h.assets.Create(c, asset); err != nil {
-		h.logger.Error("failed to create asset", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create asset", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create asset")
 		return
 	}
@@ -237,10 +238,10 @@ func (h *AssetHandler) CreateTextAsset(c *gin.Context) {
 	h.updateCampaignAssetCount(c, campaignID)
 
 	// Create asset_added event
-	h.createAssetAddedEvent(campaign.ID, asset)
+	h.createAssetAddedEvent(c, campaign.ID, asset)
 
 	// Record upload activity
-	h.recordActivity(campaign.ID, userID, models.CampaignActivityUpload, user.Username+" uploaded asset: "+asset.Title)
+	h.recordActivity(c, campaign.ID, userID, models.CampaignActivityUpload, user.Username+" uploaded asset: "+asset.Title)
 
 	c.JSON(http.StatusCreated, gin.H{"asset": asset})
 }
@@ -251,7 +252,7 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 
 	campaign, err := h.campaigns.GetByID(c, campaignID)
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
@@ -284,12 +285,20 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, "file is required")
 		return
 	}
-	// Best-effort close of uploaded multipart file; read errors are handled explicitly.
-	defer func() { _ = file.Close() }()
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			reqLog(c, h.logger).Warn("failed to close uploaded file", zap.Error(closeErr))
+		}
+	}()
 
 	// Detect MIME type from file bytes (first 512), ignoring client-supplied Content-Type.
 	sniff := make([]byte, 512)
-	n, _ := file.Read(sniff)
+	n, readErr := file.Read(sniff)
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		reqLog(c, h.logger).Error("failed to read uploaded file", zap.Error(readErr))
+		respondError(c, http.StatusInternalServerError, "failed to read file")
+		return
+	}
 	mimeType := http.DetectContentType(sniff[:n])
 	// Trim any parameters (e.g. "; charset=utf-8")
 	if idx := strings.Index(mimeType, ";"); idx != -1 {
@@ -306,7 +315,7 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	// Seek back to beginning so the full file can be read during save.
 	if seeker, ok := file.(io.Seeker); ok {
 		if _, err := seeker.Seek(0, io.SeekStart); err != nil {
-			h.logger.Error("failed to rewind uploaded file", zap.Error(err))
+			reqLog(c, h.logger).Error("failed to rewind uploaded file", zap.Error(err))
 			respondError(c, http.StatusInternalServerError, "failed to save file")
 			return
 		}
@@ -361,12 +370,12 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	// Create directory structure from DB campaign ID and asset ID
 	dirPath, err := resolveAssetDir(h.baseDir(), campaign.ID, asset.ID)
 	if err != nil {
-		h.logger.Error("failed to resolve asset directory", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to resolve asset directory", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
 	if err := os.MkdirAll(dirPath, 0755); err != nil {
-		h.logger.Error("failed to create asset directory", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create asset directory", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
@@ -378,20 +387,27 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	// Save file
 	dst, err := os.Create(filePath)
 	if err != nil {
-		h.logger.Error("failed to create file", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create file", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
-	// Best-effort close on early return; explicit Close below checks flush errors.
-	defer func() { _ = dst.Close() }()
+	dstClosed := false
+	defer func() {
+		if !dstClosed {
+			if closeErr := dst.Close(); closeErr != nil {
+				reqLog(c, h.logger).Warn("failed to close saved file", zap.Error(closeErr))
+			}
+		}
+	}()
 
 	if _, err := io.Copy(dst, file); err != nil {
-		h.logger.Error("failed to write file", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to write file", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
+	dstClosed = true
 	if err := dst.Close(); err != nil {
-		h.logger.Error("failed to close saved file", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to close saved file", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
@@ -403,9 +419,9 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	if err := h.assets.Create(c, asset); err != nil {
 		// Clean up file on error
 		if rmErr := os.RemoveAll(dirPath); rmErr != nil {
-			h.logger.Warn("failed to clean up asset directory after create error", zap.String("dir", dirPath), zap.Error(rmErr))
+			reqLog(c, h.logger).Warn("failed to clean up asset directory after create error", zap.String("dir", dirPath), zap.Error(rmErr))
 		}
-		h.logger.Error("failed to create asset", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create asset", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create asset")
 		return
 	}
@@ -414,10 +430,10 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	h.updateCampaignAssetCount(c, campaign.ID.Hex())
 
 	// Create asset_added event
-	h.createAssetAddedEvent(campaign.ID, asset)
+	h.createAssetAddedEvent(c, campaign.ID, asset)
 
 	// Record upload activity
-	h.recordActivity(campaign.ID, userID, models.CampaignActivityUpload, user.Username+" uploaded file: "+asset.Title)
+	h.recordActivity(c, campaign.ID, userID, models.CampaignActivityUpload, user.Username+" uploaded file: "+asset.Title)
 
 	c.JSON(http.StatusCreated, gin.H{"asset": asset})
 }
@@ -428,7 +444,7 @@ func (h *AssetHandler) List(c *gin.Context) {
 
 	campaign, err := h.campaigns.GetByID(c, campaignID)
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
@@ -437,8 +453,8 @@ func (h *AssetHandler) List(c *gin.Context) {
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	opts := repository.AssetListOpts{
 		CampaignID: campaignID,
@@ -450,7 +466,7 @@ func (h *AssetHandler) List(c *gin.Context) {
 
 	assets, total, err := h.assets.List(c, opts)
 	if err != nil {
-		h.logger.Error("failed to list assets", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list assets", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list assets")
 		return
 	}
@@ -470,7 +486,7 @@ func (h *AssetHandler) Get(c *gin.Context) {
 
 	asset, err := h.assets.GetByID(c, assetID)
 	if err != nil {
-		h.logger.Error("failed to get asset", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get asset", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get asset")
 		return
 	}
@@ -482,8 +498,10 @@ func (h *AssetHandler) Get(c *gin.Context) {
 	// Get user vote if authenticated
 	userVote := 0
 	if userIDStr, exists := c.Get(middleware.ContextUserID); exists {
-		vote, _ := h.assets.GetVote(c, asset.ID.Hex(), userIDStr.(string))
-		if vote != nil {
+		vote, voteErr := h.assets.GetVote(c, asset.ID.Hex(), userIDStr.(string))
+		if voteErr != nil {
+			reqLog(c, h.logger).Warn("failed to load user vote for asset", zap.Error(voteErr))
+		} else if vote != nil {
 			userVote = vote.Value
 		}
 	}
@@ -538,7 +556,7 @@ func (h *AssetHandler) Download(c *gin.Context) {
 
 	// Increment download count
 	if err := h.assets.IncrementDownload(c, asset.ID.Hex()); err != nil {
-		h.logger.Warn("failed to increment download count", zap.Error(err))
+		reqLog(c, h.logger).Warn("failed to increment download count", zap.Error(err))
 	}
 
 	// Update campaign metrics
@@ -588,7 +606,7 @@ func (h *AssetHandler) BatchVotes(c *gin.Context) {
 
 	votes, err := h.assets.GetBatchVotes(c, ids, userIDStr.(string))
 	if err != nil {
-		h.logger.Error("failed to get batch votes", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get batch votes", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get votes")
 		return
 	}
@@ -624,13 +642,17 @@ func (h *AssetHandler) Vote(c *gin.Context) {
 	}
 
 	if err := h.assets.SetVote(c, assetID, userIDStr.(string), req.Value); err != nil {
-		h.logger.Error("failed to set vote", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to set vote", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to vote")
 		return
 	}
 
 	// Get updated asset
-	updatedAsset, _ := h.assets.GetByID(c, assetID)
+	updatedAsset, err := h.assets.GetByID(c, assetID)
+	if err != nil {
+		reqLog(c, h.logger).Warn("failed to reload asset after vote", zap.Error(err))
+		updatedAsset = asset
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"asset":    updatedAsset,
@@ -672,7 +694,7 @@ func (h *AssetHandler) Share(c *gin.Context) {
 	}
 
 	if err := h.assets.IncrementShare(c, assetID, req.Platform); err != nil {
-		h.logger.Error("failed to increment share", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to increment share", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to track share")
 		return
 	}
@@ -682,12 +704,19 @@ func (h *AssetHandler) Share(c *gin.Context) {
 
 	// Record share activity
 	if userIDStr, exists := c.Get(middleware.ContextUserID); exists {
-		userID, _ := bson.ObjectIDFromHex(userIDStr.(string))
-		h.recordActivity(asset.CampaignID, userID, models.CampaignActivityShare, "Shared asset on "+req.Platform)
+		if userID, idErr := bson.ObjectIDFromHex(userIDStr.(string)); idErr == nil {
+			h.recordActivity(c, asset.CampaignID, userID, models.CampaignActivityShare, "Shared asset on "+req.Platform)
+		} else {
+			reqLog(c, h.logger).Warn("invalid user id in context during share", zap.Error(idErr))
+		}
 	}
 
 	// Get updated asset
-	updatedAsset, _ := h.assets.GetByID(c, assetID)
+	updatedAsset, err := h.assets.GetByID(c, assetID)
+	if err != nil {
+		reqLog(c, h.logger).Warn("failed to reload asset after share", zap.Error(err))
+		updatedAsset = asset
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"asset":   updatedAsset,
@@ -707,7 +736,11 @@ func (h *AssetHandler) Update(c *gin.Context) {
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
-	userID, _ := bson.ObjectIDFromHex(userIDStr.(string))
+	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
+	if err != nil {
+		respondError(c, http.StatusUnauthorized, "invalid user id")
+		return
+	}
 
 	// Check ownership
 	if asset.CreatedBy != userID {
@@ -769,7 +802,7 @@ func (h *AssetHandler) Update(c *gin.Context) {
 
 	updatedAsset, err := h.assets.Update(c, assetID, updates)
 	if err != nil {
-		h.logger.Error("failed to update asset", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to update asset", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to update asset")
 		return
 	}
@@ -789,7 +822,11 @@ func (h *AssetHandler) Delete(c *gin.Context) {
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
-	userID, _ := bson.ObjectIDFromHex(userIDStr.(string))
+	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
+	if err != nil {
+		respondError(c, http.StatusUnauthorized, "invalid user id")
+		return
+	}
 
 	// Check authorization: owner or moderator
 	if asset.CreatedBy != userID && !isModeratorOrAdmin(c, h.users, userID) {
@@ -801,13 +838,13 @@ func (h *AssetHandler) Delete(c *gin.Context) {
 	if asset.FileName != "" {
 		if dirPath, err := resolveAssetDir(h.baseDir(), asset.CampaignID, asset.ID); err == nil {
 			if rmErr := os.RemoveAll(dirPath); rmErr != nil {
-				h.logger.Warn("failed to remove asset directory", zap.String("dir", dirPath), zap.Error(rmErr))
+				reqLog(c, h.logger).Warn("failed to remove asset directory", zap.String("dir", dirPath), zap.Error(rmErr))
 			}
 		}
 	}
 
 	if err := h.assets.Delete(c, asset.ID.Hex()); err != nil {
-		h.logger.Error("failed to delete asset", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to delete asset", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to delete asset")
 		return
 	}
@@ -823,42 +860,43 @@ func (h *AssetHandler) Delete(c *gin.Context) {
 func (h *AssetHandler) updateCampaignAssetCount(c *gin.Context, campaignID string) {
 	count, err := h.assets.CountByCampaign(c, campaignID)
 	if err != nil {
-		h.logger.Warn("failed to count assets", zap.Error(err))
+		reqLog(c, h.logger).Warn("failed to count assets", zap.Error(err))
 		return
 	}
 	// Asset count is always a recount (set, not delta), so $set it atomically.
 	if _, err := h.campaigns.Update(c, campaignID, bson.M{
 		"metrics.assetCount": int(count),
 	}); err != nil {
-		h.logger.Warn("failed to update campaign asset count", zap.Error(err))
+		reqLog(c, h.logger).Warn("failed to update campaign asset count", zap.Error(err))
 	}
 }
 
 func (h *AssetHandler) incrementCampaignDownloads(c *gin.Context, campaignID string) {
 	if err := h.campaigns.IncrMetric(c, campaignID, "totalDownloads", 1); err != nil {
-		h.logger.Warn("failed to update campaign downloads", zap.Error(err))
+		reqLog(c, h.logger).Warn("failed to update campaign downloads", zap.Error(err))
 	}
 	if err := h.campaigns.RecalcTrending(c, campaignID); err != nil {
-		h.logger.Warn("failed to recalculate campaign trending score", zap.Error(err))
+		reqLog(c, h.logger).Warn("failed to recalculate campaign trending score", zap.Error(err))
 	}
 }
 
 func (h *AssetHandler) incrementCampaignShares(c *gin.Context, campaignID, platform string) {
 	if err := h.campaigns.IncrMetric(c, campaignID, "totalShares", 1); err != nil {
-		h.logger.Warn("failed to update campaign shares", zap.Error(err))
+		reqLog(c, h.logger).Warn("failed to update campaign shares", zap.Error(err))
 	}
 	if err := h.campaigns.IncrMetric(c, campaignID, "sharesByPlatform."+platform, 1); err != nil {
-		h.logger.Warn("failed to update campaign shares by platform", zap.Error(err))
+		reqLog(c, h.logger).Warn("failed to update campaign shares by platform", zap.Error(err))
 	}
 	if err := h.campaigns.RecalcTrending(c, campaignID); err != nil {
-		h.logger.Warn("failed to recalculate campaign trending score", zap.Error(err))
+		reqLog(c, h.logger).Warn("failed to recalculate campaign trending score", zap.Error(err))
 	}
 }
 
-func (h *AssetHandler) recordActivity(campaignID, userID bson.ObjectID, actType models.CampaignActivityType, desc string) {
+func (h *AssetHandler) recordActivity(c *gin.Context, campaignID, userID bson.ObjectID, actType models.CampaignActivityType, desc string) {
 	if h.activities == nil {
 		return
 	}
+	log := reqLog(c, h.logger)
 	go func() {
 		activity := &models.CampaignActivity{
 			Type:        actType,
@@ -867,7 +905,7 @@ func (h *AssetHandler) recordActivity(campaignID, userID bson.ObjectID, actType 
 			Description: desc,
 		}
 		if err := h.activities.Create(context.Background(), activity); err != nil {
-			h.logger.Warn("failed to record campaign activity", zap.Error(err))
+			log.Warn("failed to record campaign activity", zap.Error(err))
 		}
 	}()
 }

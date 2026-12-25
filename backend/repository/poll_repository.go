@@ -96,8 +96,8 @@ func (r *PollRepository) Delete(ctx context.Context, id bson.ObjectID) error {
 	if err != nil {
 		return err
 	}
-	_, _ = r.votes.DeleteMany(ctx, bson.M{"pollId": id})
-	return nil
+	_, err = r.votes.DeleteMany(ctx, bson.M{"pollId": id})
+	return err
 }
 
 // Vote casts or replaces a user's vote on a poll (idempotent).
@@ -115,7 +115,7 @@ func (r *PollRepository) Vote(ctx context.Context, pollID, userID bson.ObjectID,
 	if hasExisting {
 		for _, optID := range existing.OptionIDs {
 			_, err := r.polls.UpdateOne(ctx,
-				bson.M{"_id": pollID, "options.id": optID},
+				bson.M{"_id": pollID, "options._id": optID},
 				bson.M{"$inc": bson.M{"options.$.votes": -1}},
 			)
 			if err != nil {
@@ -134,7 +134,7 @@ func (r *PollRepository) Vote(ctx context.Context, pollID, userID bson.ObjectID,
 	// Atomically increment counts for new vote options
 	for _, optID := range optionIDs {
 		_, err := r.polls.UpdateOne(ctx,
-			bson.M{"_id": pollID, "options.id": optID},
+			bson.M{"_id": pollID, "options._id": optID},
 			bson.M{"$inc": bson.M{"options.$.votes": 1}},
 		)
 		if err != nil {

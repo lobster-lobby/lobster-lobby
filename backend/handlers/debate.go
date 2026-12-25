@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -92,29 +91,30 @@ func (h *DebateHandler) CreateComment(c *gin.Context) {
 
 	created, err := h.comments.Create(c, comment)
 	if err != nil {
-		h.logger.Error("failed to create comment", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create comment", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create comment")
 		return
 	}
 
+	log := reqLog(c, h.logger)
 	// Auto-set user's stance
 	go func() {
 		if err := h.comments.SetStance(context.Background(), userID, policyID, req.Position); err != nil {
-			h.logger.Warn("failed to set stance", zap.Error(err))
+			log.Warn("failed to set stance", zap.Error(err))
 		}
 	}()
 
 	// Award reputation points
 	go func() {
 		if err := h.reputationSvc.AwardPoints(context.Background(), userID, models.ActionCommentPosted, created.ID.Hex(), "comment"); err != nil {
-			h.logger.Error("failed to award reputation points", zap.Error(err))
+			log.Error("failed to award reputation points", zap.Error(err))
 		}
 	}()
 
 	// Increment debate engagement count
 	go func() {
 		if err := h.policies.IncrementEngagement(context.Background(), policyID, "engagement.debateCount"); err != nil {
-			h.logger.Warn("failed to increment debate count", zap.Error(err))
+			log.Warn("failed to increment debate count", zap.Error(err))
 		}
 	}()
 
@@ -131,8 +131,8 @@ func (h *DebateHandler) ListComments(c *gin.Context) {
 
 	sort := c.DefaultQuery("sort", "best")
 	position := c.DefaultQuery("position", "all")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	var (
 		comments  []models.CommentResponse
@@ -146,7 +146,7 @@ func (h *DebateHandler) ListComments(c *gin.Context) {
 		comments, total, positions, err = h.comments.FindByPolicy(c, policyID, sort, position, page, perPage)
 	}
 	if err != nil {
-		h.logger.Error("failed to list comments", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list comments", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list comments")
 		return
 	}
@@ -182,7 +182,7 @@ func (h *DebateHandler) GetReplies(c *gin.Context) {
 
 	replies, err := h.comments.FindReplies(c, commentID)
 	if err != nil {
-		h.logger.Error("failed to get replies", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get replies", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get replies")
 		return
 	}
@@ -242,7 +242,7 @@ func (h *DebateHandler) EditComment(c *gin.Context) {
 			respondError(c, http.StatusForbidden, "you can only edit your own comments")
 			return
 		}
-		h.logger.Error("failed to edit comment", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to edit comment", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to edit comment")
 		return
 	}
@@ -280,13 +280,14 @@ func (h *DebateHandler) ReactToComment(c *gin.Context) {
 	}
 
 	if err := h.comments.React(c, userID, commentID, req.Value); err != nil {
-		h.logger.Error("failed to react to comment", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to react to comment", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to react to comment")
 		return
 	}
 
 	// Award reputation to the comment author
 	if req.Value != 0 {
+		log := reqLog(c, h.logger)
 		go func() {
 			comment, err := h.comments.FindByID(context.Background(), commentID)
 			if err != nil || comment == nil {
@@ -297,7 +298,7 @@ func (h *DebateHandler) ReactToComment(c *gin.Context) {
 				action = models.ActionDownvoteReceived
 			}
 			if err := h.reputationSvc.AwardPoints(context.Background(), comment.AuthorID, action, commentID.Hex(), "comment"); err != nil {
-				h.logger.Warn("failed to award reaction reputation", zap.Error(err))
+				log.Warn("failed to award reaction reputation", zap.Error(err))
 			}
 		}()
 	}
@@ -335,7 +336,7 @@ func (h *DebateHandler) SetStance(c *gin.Context) {
 	}
 
 	if err := h.comments.SetStance(c, userID, policyID, req.Position); err != nil {
-		h.logger.Error("failed to set stance", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to set stance", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to set stance")
 		return
 	}
@@ -365,7 +366,7 @@ func (h *DebateHandler) GetStance(c *gin.Context) {
 
 	stance, err := h.comments.GetStance(c, userID, policyID)
 	if err != nil {
-		h.logger.Error("failed to get stance", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get stance", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get stance")
 		return
 	}

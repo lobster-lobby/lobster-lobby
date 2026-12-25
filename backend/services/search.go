@@ -262,7 +262,9 @@ func (s *SearchService) FindSimilar(_ context.Context, title, summary string) ([
 	for _, hit := range res.Hits {
 		var score float64
 		if raw, ok := hit["_rankingScore"]; ok {
-			_ = json.Unmarshal(raw, &score)
+			if err := json.Unmarshal(raw, &score); err != nil {
+				continue
+			}
 		}
 		if score < 0.3 {
 			continue

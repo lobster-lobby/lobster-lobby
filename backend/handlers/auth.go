@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/lobster-lobby/lobster-lobby/middleware"
@@ -41,11 +42,20 @@ type AuthHandler struct {
 	users        AuthUserStore
 	tokens       RefreshTokenStore
 	jwtSvc       *services.JWTService
+	logger       *zap.Logger
 	secureCookie bool
 }
 
 func NewAuthHandler(users AuthUserStore, tokens RefreshTokenStore, jwtSvc *services.JWTService, env string) *AuthHandler {
 	return &AuthHandler{users: users, tokens: tokens, jwtSvc: jwtSvc, secureCookie: env == "production"}
+}
+
+func (h *AuthHandler) log(c *gin.Context) *zap.Logger {
+	l := h.logger
+	if l == nil {
+		l = zap.L()
+	}
+	return reqLog(c, l)
 }
 
 func (h *AuthHandler) Register(c *gin.Context) {
@@ -84,12 +94,24 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	if existing, _ := h.users.FindByUsername(c, req.Username); existing != nil {
+	existing, err := h.users.FindByUsername(c, req.Username)
+	if err != nil {
+		h.log(c).Error("failed to check existing username", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if existing != nil {
 		respondError(c, http.StatusConflict, "username already taken")
 		return
 	}
 	if req.Email != "" {
-		if existing, _ := h.users.FindByEmail(c, req.Email); existing != nil {
+		existingEmail, err := h.users.FindByEmail(c, req.Email)
+		if err != nil {
+			h.log(c).Error("failed to check existing email", zap.Error(err))
+			respondError(c, http.StatusInternalServerError, "internal error")
+			return
+		}
+		if existingEmail != nil {
 			respondError(c, http.StatusConflict, "email already registered")
 			return
 		}
@@ -159,12 +181,18 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	var user *models.User
+	var findErr error
 	if email != "" {
-		user, _ = h.users.FindByEmail(c, email)
+		user, findErr = h.users.FindByEmail(c, email)
 	} else if username != "" {
-		user, _ = h.users.FindByUsername(c, username)
+		user, findErr = h.users.FindByUsername(c, username)
 	} else {
 		respondError(c, http.StatusBadRequest, "email or username required")
+		return
+	}
+	if findErr != nil {
+		h.log(c).Error("failed to look up user during login", zap.Error(findErr))
+		respondError(c, http.StatusInternalServerError, "internal error")
 		return
 	}
 
@@ -173,7 +201,9 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	_ = h.users.UpdateLastLogin(c, user.ID)
+	if err := h.users.UpdateLastLogin(c, user.ID); err != nil {
+		h.log(c).Warn("failed to update last login timestamp", zap.String("userId", user.ID.Hex()), zap.Error(err))
+	}
 
 	access, err := h.issueTokenPair(c, user)
 	if err != nil {
@@ -198,12 +228,18 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	}
 
 	if !rt.ExpiresAt.IsZero() && rt.ExpiresAt.Before(time.Now()) {
-		_ = h.tokens.DeleteByToken(c, tokenVal)
+		if err := h.tokens.DeleteByToken(c, tokenVal); err != nil {
+			h.log(c).Warn("failed to delete expired refresh token", zap.Error(err))
+		}
 		respondError(c, http.StatusUnauthorized, "refresh token expired")
 		return
 	}
 
-	_ = h.tokens.DeleteByToken(c, tokenVal)
+	if err := h.tokens.DeleteByToken(c, tokenVal); err != nil {
+		h.log(c).Error("failed to revoke refresh token during rotation", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to revoke refresh token")
+		return
+	}
 
 	user, err := h.users.FindByID(c, rt.UserID)
 	if err != nil || user == nil {
@@ -223,7 +259,9 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 func (h *AuthHandler) Logout(c *gin.Context) {
 	tokenVal, err := c.Cookie(refreshCookieName)
 	if err == nil && tokenVal != "" {
-		_ = h.tokens.DeleteByToken(c, tokenVal)
+		if delErr := h.tokens.DeleteByToken(c, tokenVal); delErr != nil {
+			h.log(c).Warn("failed to delete refresh token on logout", zap.Error(delErr))
+		}
 	}
 	h.setRefreshCookie(c, "", -1)
 	c.JSON(http.StatusOK, gin.H{"message": "logged out"})

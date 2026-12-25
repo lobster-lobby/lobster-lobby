@@ -43,7 +43,7 @@ func NewModerationHandler(debates *repository.DebateRepository, users *repositor
 func (h *ModerationHandler) GetQueue(c *gin.Context) {
 	flagged, err := h.debates.GetFlaggedArguments(c)
 	if err != nil {
-		h.logger.Error("failed to get moderation queue", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get moderation queue", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get moderation queue")
 		return
 	}
@@ -85,7 +85,7 @@ func (h *ModerationHandler) TakeAction(c *gin.Context) {
 	switch req.Action {
 	case "approve":
 		if err := h.debates.UnflagArgument(c, argID); err != nil {
-			h.logger.Error("failed to approve argument", zap.Error(err))
+			reqLog(c, h.logger).Error("failed to approve argument", zap.Error(err))
 			respondError(c, http.StatusInternalServerError, "failed to approve argument")
 			return
 		}
@@ -93,7 +93,7 @@ func (h *ModerationHandler) TakeAction(c *gin.Context) {
 
 	case "remove":
 		if err := h.debates.DeleteArgument(c, argID); err != nil {
-			h.logger.Error("failed to remove argument", zap.Error(err))
+			reqLog(c, h.logger).Error("failed to remove argument", zap.Error(err))
 			respondError(c, http.StatusInternalServerError, "failed to remove argument")
 			return
 		}
@@ -101,12 +101,12 @@ func (h *ModerationHandler) TakeAction(c *gin.Context) {
 
 	case "ban":
 		if err := h.debates.DeleteArgument(c, argID); err != nil {
-			h.logger.Error("failed to remove argument", zap.Error(err))
+			reqLog(c, h.logger).Error("failed to remove argument", zap.Error(err))
 			respondError(c, http.StatusInternalServerError, "failed to remove argument")
 			return
 		}
 		if err := h.debates.BanUser(c, argument.AuthorID); err != nil {
-			h.logger.Error("failed to ban user", zap.Error(err))
+			reqLog(c, h.logger).Error("failed to ban user", zap.Error(err))
 			respondError(c, http.StatusInternalServerError, "failed to ban user")
 			return
 		}

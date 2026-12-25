@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -87,7 +86,7 @@ func (h *DebatesHandler) CreateDebate(c *gin.Context) {
 
 	created, err := h.debates.CreateDebate(c, debate)
 	if err != nil {
-		h.logger.Error("failed to create debate", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create debate", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create debate")
 		return
 	}
@@ -96,12 +95,12 @@ func (h *DebatesHandler) CreateDebate(c *gin.Context) {
 }
 
 func (h *DebatesHandler) ListDebates(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	debates, total, err := h.debates.ListDebates(c, page, perPage)
 	if err != nil {
-		h.logger.Error("failed to list debates", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list debates", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list debates")
 		return
 	}
@@ -135,8 +134,8 @@ func (h *DebatesHandler) GetDebate(c *gin.Context) {
 		sort = "top"
 	}
 
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	limit := parseQueryInt(c, "limit", 50)
+	offset := parseQueryInt(c, "offset", 0)
 
 	var arguments []models.ArgumentResponse
 	if sort == "controversial" {
@@ -145,7 +144,7 @@ func (h *DebatesHandler) GetDebate(c *gin.Context) {
 		arguments, err = h.debates.ListArguments(c, debate.ID, sort, limit, offset)
 	}
 	if err != nil {
-		h.logger.Error("failed to list arguments", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list arguments", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list arguments")
 		return
 	}
@@ -236,15 +235,16 @@ func (h *DebatesHandler) CreateArgument(c *gin.Context) {
 
 	created, err := h.debates.CreateArgument(c, arg)
 	if err != nil {
-		h.logger.Error("failed to create argument", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create argument", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create argument")
 		return
 	}
 
 	// Award reputation points
+	log := reqLog(c, h.logger)
 	go func() {
 		if err := h.reputationSvc.AwardPoints(context.Background(), userID, models.ActionCommentPosted, created.ID.Hex(), "argument"); err != nil {
-			h.logger.Warn("failed to award reputation points", zap.Error(err))
+			log.Warn("failed to award reputation points", zap.Error(err))
 		}
 	}()
 
@@ -304,7 +304,7 @@ func (h *DebatesHandler) VoteOnArgument(c *gin.Context) {
 
 	newValue, err := h.debates.ToggleVote(c, userID, argID, debate.ID, req.Value)
 	if err != nil {
-		h.logger.Error("failed to vote on argument", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to vote on argument", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to record vote")
 		return
 	}
@@ -312,6 +312,7 @@ func (h *DebatesHandler) VoteOnArgument(c *gin.Context) {
 	// Award reputation to the argument author.
 	// Use newValue (the resolved toggle result) — skip if vote was removed (0).
 	if newValue != 0 {
+		log := reqLog(c, h.logger)
 		authorID := argument.AuthorID
 		go func() {
 			action := models.ActionUpvoteReceived
@@ -319,7 +320,7 @@ func (h *DebatesHandler) VoteOnArgument(c *gin.Context) {
 				action = models.ActionDownvoteReceived
 			}
 			if err := h.reputationSvc.AwardPoints(context.Background(), authorID, action, argID.Hex(), "argument"); err != nil {
-				h.logger.Warn("failed to award vote reputation", zap.Error(err))
+				log.Warn("failed to award vote reputation", zap.Error(err))
 			}
 		}()
 	}
@@ -385,15 +386,19 @@ func (h *DebatesHandler) FlagArgument(c *gin.Context) {
 			respondError(c, http.StatusConflict, "you have already flagged this argument")
 			return
 		}
-		h.logger.Error("failed to create flag", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create flag", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create flag")
 		return
 	}
 
 	// Check flag count and auto-flag at threshold
 	count, err := h.debates.GetFlagCount(c, argID)
-	if err == nil && count >= 3 {
-		_ = h.debates.UpdateArgumentFlagged(c, argID, true, int(count))
+	if err != nil {
+		reqLog(c, h.logger).Warn("failed to count flags for argument", zap.String("argumentId", argID.Hex()), zap.Error(err))
+	} else if count >= 3 {
+		if flagErr := h.debates.UpdateArgumentFlagged(c, argID, true, int(count)); flagErr != nil {
+			reqLog(c, h.logger).Warn("failed to auto-flag argument at threshold", zap.String("argumentId", argID.Hex()), zap.Error(flagErr))
+		}
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"flag": flag})

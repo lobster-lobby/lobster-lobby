@@ -44,7 +44,7 @@ func (h *DraftsHandler) ListByPolicy(c *gin.Context) {
 	sort := c.DefaultQuery("sort", "top")
 	drafts, err := h.drafts.ListByPolicy(c, policyID, sort)
 	if err != nil {
-		h.logger.Error("failed to list drafts", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list drafts", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list drafts")
 		return
 	}
@@ -126,7 +126,7 @@ func (h *DraftsHandler) Create(c *gin.Context) {
 
 	created, err := h.drafts.Create(c, draft)
 	if err != nil {
-		h.logger.Error("failed to create draft", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create draft", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create draft")
 		return
 	}
@@ -176,7 +176,7 @@ func (h *DraftsHandler) Update(c *gin.Context) {
 
 	updated, err := h.drafts.Update(c, draftID, req.Title, req.Content, req.Category, req.Status)
 	if err != nil {
-		h.logger.Error("failed to update draft", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to update draft", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to update draft")
 		return
 	}
@@ -210,7 +210,7 @@ func (h *DraftsHandler) Delete(c *gin.Context) {
 	}
 
 	if err := h.drafts.Archive(c, draftID); err != nil {
-		h.logger.Error("failed to archive draft", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to archive draft", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to delete draft")
 		return
 	}
@@ -239,7 +239,7 @@ func (h *DraftsHandler) Endorse(c *gin.Context) {
 
 	endorsed, err := h.drafts.ToggleEndorsement(c, draftID, userID)
 	if err != nil {
-		h.logger.Error("failed to toggle endorsement", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to toggle endorsement", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to toggle endorsement")
 		return
 	}
@@ -256,7 +256,7 @@ func (h *DraftsHandler) ListComments(c *gin.Context) {
 
 	comments, err := h.drafts.ListComments(c, draftID)
 	if err != nil {
-		h.logger.Error("failed to list comments", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list comments", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list comments")
 		return
 	}
@@ -309,7 +309,7 @@ func (h *DraftsHandler) AddComment(c *gin.Context) {
 
 	created, err := h.drafts.AddComment(c, comment)
 	if err != nil {
-		h.logger.Error("failed to add comment", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to add comment", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to add comment")
 		return
 	}

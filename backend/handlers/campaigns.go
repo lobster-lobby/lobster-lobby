@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -75,7 +74,7 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 	// Check reputation >= 50
 	user, err := h.users.FindByID(c, userID)
 	if err != nil {
-		h.logger.Error("failed to find user", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find user", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to verify user")
 		return
 	}
@@ -97,7 +96,7 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to find policy", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find policy", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to verify policy")
 		return
 	}
@@ -127,13 +126,14 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 	}
 
 	if err := h.campaigns.Create(c, campaign); err != nil {
-		h.logger.Error("failed to create campaign", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create campaign", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create campaign")
 		return
 	}
 
 	// Create "created" event
 	if h.events != nil {
+		log := reqLog(c, h.logger)
 		go func() {
 			event := &models.CampaignEvent{
 				CampaignID:  campaign.ID,
@@ -145,7 +145,7 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 				},
 			}
 			if err := h.events.Create(context.Background(), event); err != nil {
-				h.logger.Warn("failed to create campaign_created event", zap.Error(err))
+				log.Warn("failed to create campaign_created event", zap.Error(err))
 			}
 		}()
 	}
@@ -154,8 +154,8 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 }
 
 func (h *CampaignHandler) List(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	opts := repository.CampaignListOpts{
 		Page:     page,
@@ -168,7 +168,7 @@ func (h *CampaignHandler) List(c *gin.Context) {
 
 	campaigns, total, err := h.campaigns.List(c, opts)
 	if err != nil {
-		h.logger.Error("failed to list campaigns", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list campaigns", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list campaigns")
 		return
 	}
@@ -195,7 +195,7 @@ func (h *CampaignHandler) Get(c *gin.Context) {
 	}
 
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
@@ -224,7 +224,7 @@ func (h *CampaignHandler) Update(c *gin.Context) {
 
 	campaign, err := h.campaigns.GetByID(c, idStr)
 	if err != nil {
-		h.logger.Error("failed to find campaign", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find campaign", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to find campaign")
 		return
 	}
@@ -302,7 +302,7 @@ func (h *CampaignHandler) Update(c *gin.Context) {
 
 	updatedCampaign, err := h.campaigns.Update(c, idStr, updates)
 	if err != nil {
-		h.logger.Error("failed to update campaign", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to update campaign", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to update campaign")
 		return
 	}
@@ -326,7 +326,7 @@ func (h *CampaignHandler) UpdateStatus(c *gin.Context) {
 
 	campaign, err := h.campaigns.GetByID(c, idStr)
 	if err != nil {
-		h.logger.Error("failed to find campaign", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find campaign", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to find campaign")
 		return
 	}
@@ -360,13 +360,14 @@ func (h *CampaignHandler) UpdateStatus(c *gin.Context) {
 	oldStatus := campaign.Status
 
 	if err := h.campaigns.UpdateStatus(c, idStr, status); err != nil {
-		h.logger.Error("failed to update campaign status", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to update campaign status", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to update campaign status")
 		return
 	}
 
 	// Create "status_change" event
 	if h.events != nil && oldStatus != status {
+		log := reqLog(c, h.logger)
 		go func() {
 			event := &models.CampaignEvent{
 				CampaignID:  campaign.ID,
@@ -379,14 +380,14 @@ func (h *CampaignHandler) UpdateStatus(c *gin.Context) {
 				},
 			}
 			if err := h.events.Create(context.Background(), event); err != nil {
-				h.logger.Warn("failed to create status_change event", zap.Error(err))
+				log.Warn("failed to create status_change event", zap.Error(err))
 			}
 		}()
 	}
 
 	updatedCampaign, err := h.campaigns.GetByID(c, idStr)
 	if err != nil {
-		h.logger.Error("failed to fetch updated campaign", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to fetch updated campaign", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to fetch updated campaign")
 		return
 	}
@@ -400,7 +401,7 @@ func (h *CampaignHandler) ListByPolicy(c *gin.Context) {
 
 	campaigns, err := h.campaigns.FindByPolicy(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to list campaigns by policy", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list campaigns by policy", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list campaigns")
 		return
 	}

@@ -15,6 +15,11 @@ import (
 
 const SchemaMigrationsCollection = "schema_migrations"
 
+// All returns all versioned migrations registered for the application.
+func All() []Migration {
+	return []Migration{}
+}
+
 // Migration defines a single versioned, idempotent database migration step.
 type Migration struct {
 	Version     string
@@ -54,20 +59,23 @@ func (s *MongoStore) EnsureSchema(ctx context.Context) error {
 	return err
 }
 
-func (s *MongoStore) AppliedVersions(ctx context.Context) (map[string]bool, error) {
+func (s *MongoStore) AppliedVersions(ctx context.Context) (applied map[string]bool, err error) {
 	cursor, err := s.coll.Find(ctx, bson.M{})
 	if err != nil {
 		return nil, err
 	}
-	// Best-effort cursor cleanup; cursor.All errors are returned below.
-	defer func() { _ = cursor.Close(ctx) }()
+	defer func() {
+		if closeErr := cursor.Close(ctx); closeErr != nil && err == nil {
+			err = closeErr
+		}
+	}()
 
 	var records []Record
 	if err := cursor.All(ctx, &records); err != nil {
 		return nil, err
 	}
 
-	applied := make(map[string]bool, len(records))
+	applied = make(map[string]bool, len(records))
 	for _, rec := range records {
 		applied[rec.Version] = true
 	}

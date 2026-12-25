@@ -1,8 +1,8 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -54,7 +54,7 @@ func (h *DashboardHandler) BookmarkToggle(c *gin.Context) {
 
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to find policy", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find policy", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to find policy")
 		return
 	}
@@ -65,17 +65,23 @@ func (h *DashboardHandler) BookmarkToggle(c *gin.Context) {
 
 	bookmarked, err := h.users.ToggleBookmark(c, userID, policyID)
 	if err != nil {
-		h.logger.Error("failed to toggle bookmark", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to toggle bookmark", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to toggle bookmark")
 		return
 	}
 
 	// Update policy bookmark count atomically
+	log := reqLog(c, h.logger)
+	bgCtx := context.WithoutCancel(c.Request.Context())
 	go func() {
 		if bookmarked {
-			_ = h.policies.IncrementEngagement(c.Request.Context(), policyID, "engagement.bookmarkCount")
+			if err := h.policies.IncrementEngagement(bgCtx, policyID, "engagement.bookmarkCount"); err != nil {
+				log.Warn("failed to increment policy bookmark count", zap.String("policyId", policyID.Hex()), zap.Error(err))
+			}
 		} else {
-			_ = h.policies.DecrementEngagement(c.Request.Context(), policyID, "engagement.bookmarkCount")
+			if err := h.policies.DecrementEngagement(bgCtx, policyID, "engagement.bookmarkCount"); err != nil {
+				log.Warn("failed to decrement policy bookmark count", zap.String("policyId", policyID.Hex()), zap.Error(err))
+			}
 		}
 	}()
 
@@ -90,12 +96,12 @@ func (h *DashboardHandler) BookmarkList(c *gin.Context) {
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	page := parseQueryInt(c, "page", 1)
+	limit := parseQueryInt(c, "limit", 20)
 
 	policies, total, err := h.users.FindBookmarkedPolicies(c, userID, page, limit)
 	if err != nil {
-		h.logger.Error("failed to list bookmarks", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list bookmarks", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list bookmarks")
 		return
 	}
@@ -118,7 +124,7 @@ func (h *DashboardHandler) Dashboard(c *gin.Context) {
 
 	user, err := h.users.FindByID(c, userID)
 	if err != nil || user == nil {
-		h.logger.Error("failed to find user", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find user", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to load user")
 		return
 	}
@@ -126,7 +132,7 @@ func (h *DashboardHandler) Dashboard(c *gin.Context) {
 	// Reputation + recent events
 	recentEvents, _, err := h.reputationSvc.GetHistory(c, userID, 1)
 	if err != nil {
-		h.logger.Error("failed to get reputation history", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get reputation history", zap.Error(err))
 		recentEvents = nil
 	}
 	if len(recentEvents) > 5 {
@@ -142,7 +148,7 @@ func (h *DashboardHandler) Dashboard(c *gin.Context) {
 	// Stats
 	stats, err := h.activity.GetUserStats(c, userID, len(user.Bookmarks))
 	if err != nil {
-		h.logger.Error("failed to get user stats", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get user stats", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to load stats")
 		return
 	}
@@ -150,14 +156,14 @@ func (h *DashboardHandler) Dashboard(c *gin.Context) {
 	// Recent activity
 	recentActivity, err := h.activity.GetRecentActivity(c, userID, 20)
 	if err != nil {
-		h.logger.Error("failed to get recent activity", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get recent activity", zap.Error(err))
 		recentActivity = []repository.ActivityItem{}
 	}
 
 	// Top 5 bookmarked policies
 	bookmarkedPolicies, _, err := h.users.FindBookmarkedPolicies(c, userID, 1, 5)
 	if err != nil {
-		h.logger.Error("failed to get bookmarked policies", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get bookmarked policies", zap.Error(err))
 		bookmarkedPolicies = nil
 	}
 

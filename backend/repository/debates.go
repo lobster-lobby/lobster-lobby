@@ -272,10 +272,12 @@ func (r *DebateRepository) ToggleVote(ctx context.Context, userID, argumentID, d
 			return 0, err
 		}
 		score := updated.Upvotes - updated.Downvotes
-		_, _ = r.arguments.UpdateOne(ctx,
+		if _, err = r.arguments.UpdateOne(ctx,
 			bson.M{"_id": argumentID},
 			bson.M{"$set": bson.M{"score": score}},
-		)
+		); err != nil {
+			return 0, err
+		}
 	}
 
 	return newValue, nil
@@ -487,9 +489,11 @@ func (r *DebateRepository) DeleteArgument(ctx context.Context, argumentID bson.O
 	if err != nil {
 		return err
 	}
-	_, _ = r.flags.DeleteMany(ctx, bson.M{"argumentId": argumentID})
-	_, _ = r.votes.DeleteMany(ctx, bson.M{"argumentId": argumentID})
-	return nil
+	if _, err := r.flags.DeleteMany(ctx, bson.M{"argumentId": argumentID}); err != nil {
+		return err
+	}
+	_, err = r.votes.DeleteMany(ctx, bson.M{"argumentId": argumentID})
+	return err
 }
 
 // BanUser sets the banned field to true on a user.

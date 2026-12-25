@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -69,8 +68,8 @@ func (h *RepresentativeHandler) List(c *gin.Context) {
 	}
 
 	// DB listing with filters
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	opts := repository.RepListOpts{
 		Page:    page,
@@ -83,7 +82,7 @@ func (h *RepresentativeHandler) List(c *gin.Context) {
 
 	reps, total, err := h.reps.List(c, opts)
 	if err != nil {
-		h.logger.Error("failed to list representatives", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list representatives", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list representatives")
 		return
 	}
@@ -107,7 +106,7 @@ func (h *RepresentativeHandler) GetByID(c *gin.Context) {
 
 	rep, err := h.reps.FindByID(c, id)
 	if err != nil {
-		h.logger.Error("failed to find representative", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find representative", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to fetch representative")
 		return
 	}
@@ -118,7 +117,7 @@ func (h *RepresentativeHandler) GetByID(c *gin.Context) {
 
 	summary, err := h.votes.GetSummary(c, id)
 	if err != nil {
-		h.logger.Error("failed to get voting summary", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get voting summary", zap.Error(err))
 		// Still return rep, just with empty summary
 		summary = &models.VotingSummary{}
 	}
@@ -169,7 +168,7 @@ func (h *RepresentativeHandler) Create(c *gin.Context) {
 	}
 
 	if err := h.reps.Create(c, rep); err != nil {
-		h.logger.Error("failed to create representative", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create representative", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create representative")
 		return
 	}
@@ -188,7 +187,7 @@ func (h *RepresentativeHandler) Update(c *gin.Context) {
 
 	existing, err := h.reps.FindByID(c, id)
 	if err != nil {
-		h.logger.Error("failed to find representative", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find representative", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to fetch representative")
 		return
 	}
@@ -262,7 +261,7 @@ func (h *RepresentativeHandler) Update(c *gin.Context) {
 	}
 
 	if err := h.reps.Update(c, id, updates); err != nil {
-		h.logger.Error("failed to update representative", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to update representative", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to update representative")
 		return
 	}
@@ -288,7 +287,7 @@ func (h *RepresentativeHandler) Delete(c *gin.Context) {
 
 	existing, err := h.reps.FindByID(c, id)
 	if err != nil {
-		h.logger.Error("failed to find representative", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find representative", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to fetch representative")
 		return
 	}
@@ -298,7 +297,7 @@ func (h *RepresentativeHandler) Delete(c *gin.Context) {
 	}
 
 	if err := h.reps.Delete(c, id); err != nil {
-		h.logger.Error("failed to delete representative", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to delete representative", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to delete representative")
 		return
 	}
@@ -318,7 +317,7 @@ func (h *RepresentativeHandler) ListVotes(c *gin.Context) {
 	// Verify representative exists
 	rep, err := h.reps.FindByID(c, id)
 	if err != nil {
-		h.logger.Error("failed to find representative", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find representative", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to fetch representative")
 		return
 	}
@@ -327,15 +326,15 @@ func (h *RepresentativeHandler) ListVotes(c *gin.Context) {
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	records, total, err := h.votes.FindByRepresentative(c, id, repository.VoteListOpts{
 		Page:    page,
 		PerPage: perPage,
 	})
 	if err != nil {
-		h.logger.Error("failed to list voting records", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list voting records", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list voting records")
 		return
 	}
@@ -360,7 +359,7 @@ func (h *RepresentativeHandler) RecordVote(c *gin.Context) {
 	// Verify representative exists
 	rep, err := h.reps.FindByID(c, repID)
 	if err != nil {
-		h.logger.Error("failed to find representative", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to find representative", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to fetch representative")
 		return
 	}
@@ -408,7 +407,7 @@ func (h *RepresentativeHandler) RecordVote(c *gin.Context) {
 	}
 
 	if err := h.votes.Create(c, vr); err != nil {
-		h.logger.Error("failed to record vote", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to record vote", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to record vote")
 		return
 	}
@@ -425,22 +424,22 @@ func (h *RepresentativeHandler) ListVotesByPolicy(c *gin.Context) {
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "50"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 50)
 
 	records, total, err := h.votes.FindByPolicy(c, policyID, repository.VoteListOpts{
 		Page:    page,
 		PerPage: perPage,
 	})
 	if err != nil {
-		h.logger.Error("failed to list policy voting records", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list policy voting records", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list voting records")
 		return
 	}
 
 	summary, err := h.votes.GetPolicySummary(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to get policy voting summary", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get policy voting summary", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to get voting summary")
 		return
 	}

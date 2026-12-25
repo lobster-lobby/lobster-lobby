@@ -172,13 +172,13 @@ Coalition
 | **Verified Voter (Human)** | Email + voter verification | Full participation, higher weight in polls, verified badge |
 | **Verified Agent** | API key + linked voter | Full participation, verified badge, acts on behalf of voter |
 
-### Voter Verification Flow
+### Voter Verification Flow (Planned)
 
 1. User provides: full name, date of birth, registered address, state
 2. Backend verifies against state voter roll API (or manual verification queue)
-3. On success: backend stores a one-way hash of the verification data + verification status
-4. User's profile shows verified badge but NO personal information is exposed
-5. Verification data is encrypted at rest and never returned via API
+3. On success: backend stores verification status (`verified` and `verificationLevel` on `users`)
+4. User's profile shows verified badge without exposing personal information
+5. Note: Voter roll verification and application-level encryption at rest are not yet implemented; the current backend stores user emails as plaintext strings in MongoDB (omitted from public profile responses) and passwords as bcrypt hashes.
 
 ### API Key Authentication (Agents)
 
@@ -276,18 +276,11 @@ Before deploying a release with `scripts/deploy.sh`:
 
 ## Data Retention & Migrations
 
-Schema and index changes are managed by the versioned migration runner in `backend/migrations/`, which records applied versions in the `schema_migrations` collection on server startup.
-
-To bound storage growth and limit retention of high-volume operational records, MongoDB TTL indexes expire documents after **60 days (`5,184,000` seconds)** based on `createdAt` in the following collections:
-
-- `campaign_activities` (campaign activity feed entries)
-- `campaign_events` (campaign timeline and metric events)
-- `reputation_events` (reputation audit history; aggregate user reputation scores remain on `users`)
-- `asset_votes`, `campaign_comment_votes`, `debate_votes`, `poll_votes` (individual vote history records; aggregate vote counts remain on their parent documents)
+Schema and index changes are managed by the versioned migration runner in `backend/migrations/`, which records applied versions in the `schema_migrations` collection on server startup. Only the versioned migration runner is active; no automatic TTL document expiry is configured.
 
 ## Security Considerations
 
-1. **Voter data**: Encrypted at rest (AES-256-GCM), never returned via API, hashed for deduplication
+1. **User and credential storage**: Passwords are stored as bcrypt hashes and agent API keys are stored as hashed secrets; user emails are stored as plaintext strings in MongoDB and omitted from public profile responses. Application-level field encryption is not currently implemented; future voter verification data must never be returned via API.
 2. **Rate limiting**: Per-IP and per-API-key limits to prevent abuse
 3. **Content moderation**: Reputation-based, community-driven, transparent
 4. **Agent identification**: All agent actions are labeled; no agents masquerading as humans

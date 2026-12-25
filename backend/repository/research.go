@@ -102,10 +102,12 @@ func (r *ResearchRepository) Create(ctx context.Context, research *models.Resear
 	}
 
 	// Increment policy engagement.researchCount
-	_, _ = r.policies.UpdateOne(ctx,
+	if _, err := r.policies.UpdateOne(ctx,
 		bson.M{"_id": research.PolicyID},
 		bson.M{"$inc": bson.M{"engagement.researchCount": 1}},
-	)
+	); err != nil {
+		return nil, err
+	}
 
 	return r.toResponse(ctx, research, nil)
 }
@@ -147,7 +149,10 @@ func (r *ResearchRepository) List(ctx context.Context, policyID bson.ObjectID, s
 
 	responses := make([]*models.ResearchResponse, len(items))
 	for i := range items {
-		resp, _ := r.toResponse(ctx, &items[i], userID)
+		resp, err := r.toResponse(ctx, &items[i], userID)
+		if err != nil {
+			return nil, 0, err
+		}
 		responses[i] = resp
 	}
 
@@ -217,11 +222,13 @@ func (r *ResearchRepository) ToggleVote(ctx context.Context, userID, researchID 
 
 	if newValue == 0 {
 		// Remove reaction
-		_, _ = r.reactions.DeleteOne(ctx, bson.M{
+		if _, err := r.reactions.DeleteOne(ctx, bson.M{
 			"userId":     userID,
 			"entityId":   researchID,
 			"entityType": "research",
-		})
+		}); err != nil {
+			return 0, err
+		}
 	} else {
 		// Upsert reaction
 		_, err := r.reactions.UpdateOne(ctx,
@@ -267,10 +274,12 @@ func (r *ResearchRepository) ToggleVote(ctx context.Context, userID, researchID 
 		}
 		score := updated.Upvotes - updated.Downvotes
 		qualityScore := ComputeQualityScore(updated.Upvotes, updated.Downvotes, updated.Sources)
-		_, _ = r.research.UpdateOne(ctx,
+		if _, err := r.research.UpdateOne(ctx,
 			bson.M{"_id": researchID},
 			bson.M{"$set": bson.M{"score": score, "qualityScore": qualityScore}},
-		)
+		); err != nil {
+			return 0, err
+		}
 	}
 
 	return newValue, nil

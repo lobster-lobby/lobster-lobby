@@ -55,7 +55,7 @@ func (h *SummaryHandler) ListSummary(c *gin.Context) {
 
 	points, err := h.summary.ListByPolicy(c, policyID, includeHidden)
 	if err != nil {
-		h.logger.Error("failed to list summary points", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list summary points", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list summary points")
 		return
 	}
@@ -146,7 +146,7 @@ func (h *SummaryHandler) CreatePoint(c *gin.Context) {
 
 	created, err := h.summary.Create(c, point)
 	if err != nil {
-		h.logger.Error("failed to create summary point", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create summary point", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create summary point")
 		return
 	}
@@ -212,15 +212,16 @@ func (h *SummaryHandler) EndorsePoint(c *gin.Context) {
 	}
 
 	if err := h.summary.AddEndorsement(c, pointID, endorsement); err != nil {
-		h.logger.Error("failed to endorse point", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to endorse point", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to endorse point")
 		return
 	}
 
 	// Award reputation to point author
+	log := reqLog(c, h.logger)
 	go func() {
 		if err := h.reputationSvc.AwardPoints(context.Background(), point.AuthorID, models.ActionEndorsementReceived, pointID.Hex(), "summaryPoint"); err != nil {
-			h.logger.Warn("failed to award endorsement reputation", zap.Error(err))
+			log.Warn("failed to award endorsement reputation", zap.Error(err))
 		}
 	}()
 
@@ -247,7 +248,7 @@ func (h *SummaryHandler) RemoveEndorsement(c *gin.Context) {
 			respondError(c, http.StatusNotFound, "endorsement not found")
 			return
 		}
-		h.logger.Error("failed to remove endorsement", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to remove endorsement", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to remove endorsement")
 		return
 	}

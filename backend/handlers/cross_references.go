@@ -94,7 +94,7 @@ func (h *CrossReferenceHandler) Create(c *gin.Context) {
 			respondError(c, http.StatusConflict, "this cross-reference already exists")
 			return
 		}
-		h.logger.Error("failed to create cross-reference", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create cross-reference", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create cross-reference")
 		return
 	}
@@ -120,7 +120,7 @@ func (h *CrossReferenceHandler) List(c *gin.Context) {
 
 	refs, err := h.refs.GetForEntity(c, entityType, entityID)
 	if err != nil {
-		h.logger.Error("failed to list cross-references", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list cross-references", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list cross-references")
 		return
 	}
@@ -160,7 +160,7 @@ func (h *CrossReferenceHandler) Delete(c *gin.Context) {
 	}
 
 	if err = h.refs.Delete(c, id); err != nil {
-		h.logger.Error("failed to delete cross-reference", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to delete cross-reference", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to delete cross-reference")
 		return
 	}

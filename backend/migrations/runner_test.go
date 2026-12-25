@@ -176,40 +176,8 @@ func TestRunnerRejectsInvalidDefinitions(t *testing.T) {
 	}
 }
 
-func TestRetentionTargetsUseSixtyDayTTL(t *testing.T) {
-	const sixtyDays int32 = 60 * 24 * 60 * 60
-	if DefaultRetentionSeconds != sixtyDays {
-		t.Fatalf("expected DefaultRetentionSeconds=%d, got %d", sixtyDays, DefaultRetentionSeconds)
-	}
-
-	found := make(map[string]bool)
-	for _, target := range RetentionTargets {
-		if target.Field != "createdAt" {
-			t.Errorf("expected createdAt field on %s, got %s", target.Collection, target.Field)
-		}
-		if target.ExpireAfterSeconds != sixtyDays {
-			t.Errorf("expected 60-day TTL on %s, got %d", target.Collection, target.ExpireAfterSeconds)
-		}
-		found[target.Collection] = true
-	}
-
-	required := []string{
-		"campaign_activities",
-		"campaign_events",
-		"reputation_events",
-		"asset_votes",
-		"campaign_comment_votes",
-		"debate_votes",
-		"poll_votes",
-	}
-	for _, coll := range required {
-		if !found[coll] {
-			t.Errorf("expected TTL target for collection %q", coll)
-		}
-	}
-
-	all := All()
-	if len(all) == 0 || all[0].Version != "001_ttl_retention_indexes" {
-		t.Fatalf("expected 001_ttl_retention_indexes in All(), got %+v", all)
+func TestAllRegistersNoTTLMigrations(t *testing.T) {
+	if got := All(); len(got) != 0 {
+		t.Fatalf("expected no default migrations registered, got %+v", got)
 	}
 }

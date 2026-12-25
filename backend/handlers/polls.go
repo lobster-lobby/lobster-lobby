@@ -41,7 +41,7 @@ func (h *PollsHandler) ListByPolicy(c *gin.Context) {
 
 	polls, err := h.polls.ListByPolicy(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to list polls", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to list polls", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to list polls")
 		return
 	}
@@ -118,7 +118,7 @@ func (h *PollsHandler) Create(c *gin.Context) {
 
 	created, err := h.polls.Create(c, poll)
 	if err != nil {
-		h.logger.Error("failed to create poll", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to create poll", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create poll")
 		return
 	}
@@ -193,7 +193,7 @@ func (h *PollsHandler) Vote(c *gin.Context) {
 
 	updated, err := h.polls.Vote(c, pollID, userID, optionIDs)
 	if err != nil {
-		h.logger.Error("failed to vote on poll", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to vote on poll", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to record vote")
 		return
 	}
@@ -227,7 +227,7 @@ func (h *PollsHandler) Delete(c *gin.Context) {
 	}
 
 	if err := h.polls.Delete(c, pollID); err != nil {
-		h.logger.Error("failed to delete poll", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to delete poll", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to delete poll")
 		return
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.uber.org/zap"
 
 	"github.com/lobster-lobby/lobster-lobby/models"
 	"github.com/lobster-lobby/lobster-lobby/repository"
@@ -92,7 +93,11 @@ func (s *RepresentativeService) LookupByAddress(ctx context.Context, address str
 		return nil, fmt.Errorf("failed to call Civic API: %w", err)
 	}
 	// Best-effort close of HTTP response body; read/decode errors are handled below.
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			zap.L().Warn("failed to close Civic API response body", zap.Error(err))
+		}
+	}()
 
 	if resp.StatusCode != http.StatusOK {
 		// API errors (invalid address, rate limit, etc.) - return empty gracefully

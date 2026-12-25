@@ -151,7 +151,16 @@ function checkBackend() {
   const backendDir = path.join(repoRoot, 'backend')
   // Ensure module cache has directories populated for license file inspection.
   execFileSync('go', ['mod', 'download'], { cwd: backendDir, stdio: 'ignore' })
-  const raw = execFileSync('go', ['list', '-m', '-json', 'all'], {
+  const goModRaw = execFileSync('go', ['mod', 'edit', '-json'], {
+    cwd: backendDir,
+    encoding: 'utf8',
+  })
+  const goMod = JSON.parse(goModRaw)
+  const requiredPaths = (goMod.Require ?? []).map((r) => r.Path)
+  if (requiredPaths.length === 0) {
+    return { checked: 0, failures: [] }
+  }
+  const raw = execFileSync('go', ['list', '-m', '-json', ...requiredPaths], {
     cwd: backendDir,
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
@@ -163,8 +172,11 @@ function checkBackend() {
 
   for (const mod of modules) {
     if (mod.Main) continue
-    if (!mod.Dir) continue
     checked++
+    if (!mod.Dir) {
+      failures.push(`backend ${mod.Path}@${mod.Version ?? '?'}: unresolved local module directory`)
+      continue
+    }
     const detected = detectGoLicenseFromDir(mod.Dir)
     if (!isAllowedExpression(detected)) {
       failures.push(`backend ${mod.Path}@${mod.Version ?? '?'}: license=${detected ?? 'UNKNOWN'} (dir=${mod.Dir})`)

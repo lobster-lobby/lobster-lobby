@@ -575,12 +575,15 @@ func TestRepRecordVote_Success(t *testing.T) {
 	voteStore := &mockVoteStore{}
 	h := newRepHandler(repStore, voteStore, nil)
 
-	body, _ := json.Marshal(map[string]string{
+	body, err := json.Marshal(map[string]string{
 		"policyId": policyID.Hex(),
 		"vote":     "yea",
 		"date":     "2025-03-15",
 		"session":  "118th Congress",
 	})
+	if err != nil {
+		t.Fatalf("marshal vote request: %v", err)
+	}
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/representatives/"+repID.Hex()+"/votes", bytes.NewBuffer(body))

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
@@ -20,11 +22,19 @@ import (
 
 func main() {
 	// .env is optional in containerized/CI environments where env vars are injected directly.
-	_ = godotenv.Load()
+	envErr := godotenv.Load()
 
 	logger := newLogger(os.Getenv("ENV"))
-	// Flush buffered logs on exit; Sync returns EINVAL on stdout/stderr in some environments.
-	defer func() { _ = logger.Sync() }()
+	zap.ReplaceGlobals(logger)
+	// Flush buffered logs on exit; Sync returns EINVAL/ENOTTY on stdout/stderr in some environments.
+	defer func() {
+		if err := logger.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) && !errors.Is(err, syscall.ENOTTY) {
+			fmt.Fprintf(os.Stderr, "logger sync failed: %v\n", err)
+		}
+	}()
+	if envErr != nil && !errors.Is(envErr, os.ErrNotExist) {
+		logger.Warn("failed to load .env file", zap.Error(envErr))
+	}
 
 	cfg, err := config.Load()
 	if err != nil {
