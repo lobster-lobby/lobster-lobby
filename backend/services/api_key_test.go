@@ -101,7 +101,7 @@ func TestAPIKeyService(t *testing.T) {
 			// Check that the random part (after ll_) is all alphanumeric
 			randomPart := fullKey[3:]
 			for _, ch := range randomPart {
-				if !((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) {
+				if (ch < 'a' || ch > 'z') && (ch < 'A' || ch > 'Z') && (ch < '0' || ch > '9') {
 					t.Errorf("unexpected character %c in key", ch)
 				}
 			}

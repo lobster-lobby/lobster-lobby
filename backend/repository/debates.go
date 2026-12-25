@@ -245,14 +245,16 @@ func (r *DebateRepository) ToggleVote(ctx context.Context, userID, argumentID, d
 
 	// Update argument vote counters
 	inc := bson.M{}
-	if oldValue == 1 {
+	switch oldValue {
+	case 1:
 		inc["upvotes"] = -1
-	} else if oldValue == -1 {
+	case -1:
 		inc["downvotes"] = -1
 	}
-	if newValue == 1 {
+	switch newValue {
+	case 1:
 		inc["upvotes"] = getOrDefault(inc, "upvotes") + 1
-	} else if newValue == -1 {
+	case -1:
 		inc["downvotes"] = getOrDefault(inc, "downvotes") + 1
 	}
 

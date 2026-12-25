@@ -8,16 +8,18 @@ import (
 // This mirrors the logic inside AssetRepository.SetVote.
 func voteDelta(oldValue, newValue int) (upvoteDelta, downvoteDelta int) {
 	// Remove old vote effect
-	if oldValue == 1 {
+	switch oldValue {
+	case 1:
 		upvoteDelta--
-	} else if oldValue == -1 {
+	case -1:
 		downvoteDelta--
 	}
 
 	// Add new vote effect
-	if newValue == 1 {
+	switch newValue {
+	case 1:
 		upvoteDelta++
-	} else if newValue == -1 {
+	case -1:
 		downvoteDelta++
 	}
 
@@ -116,8 +118,8 @@ func TestVoteCountConsistency_DownvoteThenRemove(t *testing.T) {
 func TestVoteCountConsistency_ChangeVote(t *testing.T) {
 	// Start with upvote, change to downvote
 	upvotes, downvotes := 0, 0
-	upvotes, downvotes, score := applyDelta(upvotes, downvotes, 0, 1) // upvote
-	upvotes, downvotes, score = applyDelta(upvotes, downvotes, 1, -1) // change to downvote
+	upvotes, downvotes, _ = applyDelta(upvotes, downvotes, 0, 1)       // upvote
+	upvotes, downvotes, score := applyDelta(upvotes, downvotes, 1, -1) // change to downvote
 	if upvotes != 0 || downvotes != 1 || score != -1 {
 		t.Errorf("after change upvote→downvote: want (0,1,-1) got (%d,%d,%d)", upvotes, downvotes, score)
 	}

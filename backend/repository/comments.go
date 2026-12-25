@@ -217,14 +217,16 @@ func (r *CommentRepository) React(ctx context.Context, userID, commentID bson.Ob
 
 	// Update comment counters
 	inc := bson.M{}
-	if oldValue == 1 {
+	switch oldValue {
+	case 1:
 		inc["upvotes"] = -1
-	} else if oldValue == -1 {
+	case -1:
 		inc["downvotes"] = -1
 	}
-	if value == 1 {
+	switch value {
+	case 1:
 		inc["upvotes"] = getOrDefault(inc, "upvotes") + 1
-	} else if value == -1 {
+	case -1:
 		inc["downvotes"] = getOrDefault(inc, "downvotes") + 1
 	}
 
