@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, Spinner, EmptyState } from '../components/ui'
 import type { Debate } from '../types/debates'
-import { relativeTime } from '../utils/time'
+import { relativeTime } from '../formatting/dates'
 import styles from './Debates.module.css'
 
 export default function Debates() {

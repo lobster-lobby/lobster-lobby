@@ -19,5 +19,17 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      'max-lines': ['error', { max: 500, skipComments: true, skipBlankLines: true }],
+      'max-lines-per-function': ['error', { max: 100, skipComments: true, skipBlankLines: true }],
+    },
+  },
+  {
+    // Tests, generated code, and pure data/type definitions are excluded from size limits.
+    files: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', 'src/types/**/*.{ts,tsx}', 'src/data/**/*.{ts,tsx}'],
+    rules: {
+      'max-lines': 'off',
+      'max-lines-per-function': 'off',
+    },
   },
 ])

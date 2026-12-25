@@ -13,7 +13,14 @@ info:
 
     ## Rate Limiting
     The API implements rate limiting on most endpoints. Rate-limited responses
-    return HTTP 429 with a `Retry-After` header.
+    return HTTP 429 with a `Retry-After` header and the standard `Error` JSON shape
+    with `code: "RATE_LIMITED"`.
+
+    ## Request Correlation & Error Format
+    Every response includes an `X-Request-ID` header (preserving a valid caller-supplied
+    `X-Request-ID` or generating a random 32-character hex ID). All error responses from
+    endpoints and middleware use the standard `Error` schema with `error`, `code`, and
+    `request_id` fields.
   version: 1.0.0
   contact:
     name: Lobster Lobby API Support
@@ -70,10 +77,37 @@ components:
   schemas:
     Error:
       type: object
+      required:
+        - error
+        - code
       properties:
         error:
           type: string
+          description: Human-readable error message
           example: "invalid credentials"
+        code:
+          type: string
+          description: Stable machine-readable error code
+          enum:
+            - BAD_REQUEST
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - PAYLOAD_TOO_LARGE
+            - VALIDATION_ERROR
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+            - SERVICE_UNAVAILABLE
+          example: "UNAUTHORIZED"
+        request_id:
+          type: string
+          description: Request correlation ID matching the X-Request-ID response header
+          example: "4f1c9a2e8b7d6031a5e4f9c2d1b08a7e"
+        retryAfter:
+          type: string
+          description: Seconds until retry (present on HTTP 429 RATE_LIMITED responses)
+          example: "30"
 
     User:
       type: object

@@ -135,10 +135,13 @@ func RateLimit(limiter *RateLimiter) gin.HandlerFunc {
 
 		allowed, retryAfter := limiter.Allow(key, rateLimit)
 		if !allowed {
-			c.Header("Retry-After", fmt.Sprintf("%.0f", retryAfter))
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-				"error":      "rate limit exceeded",
-				"retryAfter": fmt.Sprintf("%.0f", retryAfter),
+			retryAfterStr := fmt.Sprintf("%.0f", retryAfter)
+			c.Header("Retry-After", retryAfterStr)
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, APIError{
+				Error:      "rate limit exceeded",
+				Code:       ErrCodeRateLimited,
+				RequestID:  GetRequestID(c),
+				RetryAfter: retryAfterStr,
 			})
 			return
 		}

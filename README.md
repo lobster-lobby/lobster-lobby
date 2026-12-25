@@ -68,7 +68,8 @@ lobster-lobby/
 │   │   └── seed/            # Database seeding tool
 │   ├── config/              # Environment config loader
 │   ├── handlers/            # HTTP route handlers (one file per domain)
-│   ├── middleware/          # Auth, logging, rate-limit middleware
+│   ├── middleware/          # Request-ID, auth, logging, error, rate-limit middleware
+│   ├── migrations/          # Versioned MongoDB migrations and TTL retention indexes
 │   ├── models/              # MongoDB document types
 │   ├── repository/          # DB access layer
 │   ├── services/            # Business logic
@@ -100,7 +101,7 @@ The `backend/handlers/` directory contains one file per domain:
 | `representatives.go` | Representative lookup |
 | `research.go` | Research submissions and voting |
 | `search.go` | Full-text search (Meilisearch) |
-| `summary.go` | AI-generated community summaries |
+| `summary.go` | Community bridging summaries (bridging algorithm) |
 | `nominations.go` | Summary point nominations |
 | `cross_references.go` | Cross-policy references |
 | `assets.go` | File uploads/downloads for campaigns |
@@ -141,25 +142,40 @@ The table below shows which frontend pages fetch live data from the backend API 
 
 ## Getting Started
 
-### Backend
+### Prerequisites
+
+- **Docker** (with Docker Compose) for local MongoDB 7 and Meilisearch
+- **Go 1.27+** (`backend/go.mod`)
+- **Node.js 22+** and **npm**
+
+### 1. Start MongoDB and Meilisearch
+
+```bash
+docker compose up -d
+```
+
+This starts MongoDB on `localhost:27017` and Meilisearch on `localhost:7700`.
+
+### 2. Configure and Run the Backend
 
 ```bash
 cd backend
-
-# Copy and edit environment config
 cp .env.example .env
-# Set JWT_SECRET in .env (at least 32 bytes, e.g. openssl rand -base64 32)
+# Set a 32+ byte JWT_SECRET in backend/.env, for example:
+sed -i.bak "s|^JWT_SECRET=$|JWT_SECRET=$(openssl rand -base64 32)|" .env && rm -f .env.bak
 
-# Run the server (requires MongoDB + Meilisearch)
+# Start the API server (runs versioned migrations automatically on startup)
 go run ./cmd/server
 
-# Seed sample data
+# In another terminal, optionally seed sample data
 go run ./cmd/seed
 ```
 
+The API listens on `http://localhost:8090` and serves Swagger UI at `http://localhost:8090/api/docs/`.
+
 #### Required Environment Variables
 
-The backend refuses to start if required security configuration is missing or invalid:
+The backend refuses to start if required security configuration is missing or invalid. See `backend/.env.example` for every supported variable.
 
 | Variable | Required | Description |
 |---|---|---|
@@ -167,14 +183,25 @@ The backend refuses to start if required security configuration is missing or in
 | `JWT_SECRET` | Always | Signing secret for JWT tokens. Must be at least 32 bytes (generate with `openssl rand -base64 32`). |
 | `CORS_ORIGINS` | Outside `development`/`test` | Comma-separated list of allowed CORS origins (for example, `https://lobsterlobby.ai`). Defaults to `http://localhost:5173` in `development` and `test`. |
 
-### Frontend
+### 3. Run the Frontend
 
 ```bash
 cd frontend
-npm install
-npm run dev        # dev server (proxies /api to backend)
-npm run build      # production build
+npm ci
+npm run dev        # dev server at http://localhost:5173 (proxies /api to backend)
+npm run build      # production build (emits dist/THIRD-PARTY-LICENSES.txt)
 ```
+
+### 4. Run Checks and Tests
+
+From the repository root (with MongoDB running via `docker compose up -d`):
+
+```bash
+make test          # Backend unit and integration tests
+make check         # Full backend + frontend format, vet, lint, typecheck, tests, build, and license check
+```
+
+See [AGENTS.md](AGENTS.md) for a complete overview of repository conventions and governing documentation.
 
 ## Contributing
 

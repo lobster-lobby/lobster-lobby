@@ -41,32 +41,32 @@ func (h *DashboardHandler) BookmarkToggle(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to find policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find policy"})
+		respondError(c, http.StatusInternalServerError, "failed to find policy")
 		return
 	}
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 
 	bookmarked, err := h.users.ToggleBookmark(c, userID, policyID)
 	if err != nil {
 		h.logger.Error("failed to toggle bookmark", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to toggle bookmark"})
+		respondError(c, http.StatusInternalServerError, "failed to toggle bookmark")
 		return
 	}
 
@@ -86,7 +86,7 @@ func (h *DashboardHandler) BookmarkList(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -96,7 +96,7 @@ func (h *DashboardHandler) BookmarkList(c *gin.Context) {
 	policies, total, err := h.users.FindBookmarkedPolicies(c, userID, page, limit)
 	if err != nil {
 		h.logger.Error("failed to list bookmarks", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list bookmarks"})
+		respondError(c, http.StatusInternalServerError, "failed to list bookmarks")
 		return
 	}
 
@@ -112,14 +112,14 @@ func (h *DashboardHandler) Dashboard(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	user, err := h.users.FindByID(c, userID)
 	if err != nil || user == nil {
 		h.logger.Error("failed to find user", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load user"})
+		respondError(c, http.StatusInternalServerError, "failed to load user")
 		return
 	}
 
@@ -143,7 +143,7 @@ func (h *DashboardHandler) Dashboard(c *gin.Context) {
 	stats, err := h.activity.GetUserStats(c, userID, len(user.Bookmarks))
 	if err != nil {
 		h.logger.Error("failed to get user stats", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load stats"})
+		respondError(c, http.StatusInternalServerError, "failed to load stats")
 		return
 	}
 

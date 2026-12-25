@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Badge } from '../ui'
-import { relativeTime } from '../../utils/time'
+import { relativeTime } from '../../formatting/dates'
 import styles from './CampaignCard.module.css'
 
 export interface CampaignCardData {

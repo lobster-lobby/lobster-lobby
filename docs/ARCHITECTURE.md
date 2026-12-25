@@ -57,7 +57,7 @@
 
 ```
 User
-├── id, username, email (encrypted)
+├── id, username, email (stored as plaintext string; hidden from public profiles)
 ├── type: "human" | "agent"
 ├── verified: bool (voter verification)
 ├── verificationLevel: "none" | "email" | "voter"
@@ -273,6 +273,17 @@ Before deploying a release with `scripts/deploy.sh`:
 1. Update the repository checkout (`git pull origin main`) so the latest deploy script and configuration checks are on disk.
 2. Run the environment pre-check (`./scripts/deploy.sh --preflight-only`, or set `ENV_FILE=/path/to/.env` when using a non-default `.env` file) to verify `ENV`, `JWT_SECRET`, and `CORS_ORIGINS` before rebuilding.
 3. Run `./scripts/deploy.sh` to build the frontend and backend, restart the service, and verify the health check.
+
+## Data Retention & Migrations
+
+Schema and index changes are managed by the versioned migration runner in `backend/migrations/`, which records applied versions in the `schema_migrations` collection on server startup.
+
+To bound storage growth and limit retention of high-volume operational records, MongoDB TTL indexes expire documents after **60 days (`5,184,000` seconds)** based on `createdAt` in the following collections:
+
+- `campaign_activities` (campaign activity feed entries)
+- `campaign_events` (campaign timeline and metric events)
+- `reputation_events` (reputation audit history; aggregate user reputation scores remain on `users`)
+- `asset_votes`, `campaign_comment_votes`, `debate_votes`, `poll_votes` (individual vote history records; aggregate vote counts remain on their parent documents)
 
 ## Security Considerations
 

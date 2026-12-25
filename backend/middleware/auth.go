@@ -35,7 +35,7 @@ func RequireAuth(jwtSvc *services.JWTService, apiKeyRepo APIKeyStore, apiKeySvc 
 
 		claims, err := extractClaims(c, jwtSvc)
 		if err != nil || claims == nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			AbortWithError(c, http.StatusUnauthorized, "unauthorized")
 			return
 		}
 		c.Set(ContextUserID, claims.Subject)

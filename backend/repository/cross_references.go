@@ -98,7 +98,10 @@ func (r *CrossReferenceRepository) GetForEntity(ctx context.Context, entityType 
 
 	responses := make([]*models.CrossReferenceResponse, len(items))
 	for i := range items {
-		resp, _ := r.toResponse(ctx, &items[i])
+		resp, err := r.toResponse(ctx, &items[i])
+		if err != nil {
+			return nil, err
+		}
 		responses[i] = resp
 	}
 	return responses, nil

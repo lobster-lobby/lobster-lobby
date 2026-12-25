@@ -1,6 +1,6 @@
 # PRD 005: Polling & Poststratification
 
-**Status:** Draft
+**Status:** Implemented (Partial — platform polls built; poststratification planned)
 **Phase:** 2
 
 ---

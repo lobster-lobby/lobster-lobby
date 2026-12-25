@@ -21,21 +21,21 @@ func RequireAdmin(users AdminUserStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userIDStr, exists := c.Get(ContextUserID)
 		if !exists {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			AbortWithError(c, http.StatusUnauthorized, "unauthorized")
 			return
 		}
 		userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 		if err != nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+			AbortWithError(c, http.StatusUnauthorized, "invalid user id")
 			return
 		}
 		user, err := users.FindByID(c, userID)
 		if err != nil || user == nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+			AbortWithError(c, http.StatusUnauthorized, "user not found")
 			return
 		}
 		if user.Role != "admin" {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin access required"})
+			AbortWithError(c, http.StatusForbidden, "admin access required")
 			return
 		}
 		c.Next()

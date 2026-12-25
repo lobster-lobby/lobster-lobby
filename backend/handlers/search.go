@@ -43,7 +43,7 @@ func (h *SearchHandler) Search(c *gin.Context) {
 	res, err := h.search.SearchPolicies(c.Request.Context(), q, filters, page, perPage)
 	if err != nil {
 		h.logger.Error("search failed", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "search failed"})
+		respondError(c, http.StatusInternalServerError, "search failed")
 		return
 	}
 

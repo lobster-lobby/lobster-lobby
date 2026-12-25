@@ -2,21 +2,11 @@ import { useState, useEffect, useCallback } from 'react'
 import { Spinner, EmptyState } from '../../ui'
 import type { CampaignEvent } from '../../../types/campaign'
 import { EVENT_TYPE_CONFIG } from '../../../types/campaign'
-import { relativeTime } from '../../../utils/time'
+import { relativeTime, formatDate } from '../../../formatting/dates'
 import styles from './TimelineTab.module.css'
 
 interface TimelineTabProps {
   campaignId: string
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 }
 
 interface TimelineItemProps {
@@ -44,7 +34,7 @@ function TimelineItem({ event, isLast }: TimelineItemProps) {
         </div>
         <p className={styles.timelineDesc}>{event.description}</p>
         <div className={styles.timelineTime}>
-          <span title={formatDate(event.createdAt)}>{relativeTime(event.createdAt)}</span>
+          <span title={formatDate(event.createdAt, 'dateTime')}>{relativeTime(event.createdAt)}</span>
         </div>
       </div>
     </div>

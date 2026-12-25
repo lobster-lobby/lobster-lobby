@@ -49,19 +49,19 @@ func (h *PolicyHandler) CheckSimilar(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Title == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
+		respondError(c, http.StatusBadRequest, "title is required")
 		return
 	}
 
 	similar, err := h.searchSvc.FindSimilar(c, req.Title, req.Summary)
 	if err != nil {
 		h.logger.Error("failed to find similar policies", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check for similar policies"})
+		respondError(c, http.StatusInternalServerError, "failed to check for similar policies")
 		return
 	}
 
@@ -88,14 +88,14 @@ func (h *PolicyHandler) Create(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -125,7 +125,7 @@ func (h *PolicyHandler) Create(c *gin.Context) {
 	slug, err := h.policies.GenerateSlug(c, req.Title)
 	if err != nil {
 		h.logger.Error("failed to generate slug", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate slug"})
+		respondError(c, http.StatusInternalServerError, "failed to generate slug")
 		return
 	}
 
@@ -160,13 +160,13 @@ func (h *PolicyHandler) Create(c *gin.Context) {
 	}
 
 	if err := policy.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if err := h.policies.Create(c, policy); err != nil {
 		h.logger.Error("failed to create policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create policy"})
+		respondError(c, http.StatusInternalServerError, "failed to create policy")
 		return
 	}
 
@@ -223,7 +223,7 @@ func (h *PolicyHandler) List(c *gin.Context) {
 	policies, total, err := h.policies.List(c, opts)
 	if err != nil {
 		h.logger.Error("failed to list policies", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list policies"})
+		respondError(c, http.StatusInternalServerError, "failed to list policies")
 		return
 	}
 
@@ -249,12 +249,12 @@ func (h *PolicyHandler) Get(c *gin.Context) {
 
 	if err != nil {
 		h.logger.Error("failed to get policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get policy"})
+		respondError(c, http.StatusInternalServerError, "failed to get policy")
 		return
 	}
 
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 
@@ -269,30 +269,30 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 	idStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to find policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find policy"})
+		respondError(c, http.StatusInternalServerError, "failed to find policy")
 		return
 	}
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 
 	if policy.CreatedBy != userID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you can only edit your own policies"})
+		respondError(c, http.StatusForbidden, "you can only edit your own policies")
 		return
 	}
 
@@ -305,7 +305,7 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -313,14 +313,14 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 
 	if req.Title != nil {
 		if len(*req.Title) < 5 || len(*req.Title) > 300 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "title must be between 5 and 300 characters"})
+			respondError(c, http.StatusBadRequest, "title must be between 5 and 300 characters")
 			return
 		}
 		updates["title"] = *req.Title
 		newSlug, err := h.policies.GenerateSlug(c, *req.Title)
 		if err != nil {
 			h.logger.Error("failed to generate slug", zap.Error(err))
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate slug"})
+			respondError(c, http.StatusInternalServerError, "failed to generate slug")
 			return
 		}
 		updates["slug"] = newSlug
@@ -328,7 +328,7 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 
 	if req.Summary != nil {
 		if len(*req.Summary) < 20 || len(*req.Summary) > 5000 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "summary must be between 20 and 5000 characters"})
+			respondError(c, http.StatusBadRequest, "summary must be between 20 and 5000 characters")
 			return
 		}
 		updates["summary"] = *req.Summary
@@ -336,7 +336,7 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 
 	if req.Tags != nil {
 		if len(req.Tags) > 10 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "tags cannot exceed 10 items"})
+			respondError(c, http.StatusBadRequest, "tags cannot exceed 10 items")
 			return
 		}
 		updates["tags"] = req.Tags
@@ -346,7 +346,7 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 		status := models.PolicyStatus(*req.Status)
 		if status != models.PolicyStatusActive && status != models.PolicyStatusPassed &&
 			status != models.PolicyStatusFailed && status != models.PolicyStatusWithdrawn {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "status must be one of: active, passed, failed, withdrawn"})
+			respondError(c, http.StatusBadRequest, "status must be one of: active, passed, failed, withdrawn")
 			return
 		}
 		updates["status"] = status
@@ -357,13 +357,13 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 	}
 
 	if len(updates) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "no updates provided"})
+		respondError(c, http.StatusBadRequest, "no updates provided")
 		return
 	}
 
 	if err := h.policies.Update(c, policyID, updates); err != nil {
 		h.logger.Error("failed to update policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update policy"})
+		respondError(c, http.StatusInternalServerError, "failed to update policy")
 		return
 	}
 
@@ -382,44 +382,36 @@ func (h *PolicyHandler) Delete(c *gin.Context) {
 	idStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to find policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find policy"})
+		respondError(c, http.StatusInternalServerError, "failed to find policy")
 		return
 	}
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 
-	isOwner := policy.CreatedBy == userID
-
-	isModerator := false
-	user, err := h.users.FindByID(c, userID)
-	if err == nil && user != nil {
-		isModerator = user.Role == "moderator" || user.Role == "admin"
-	}
-
-	if !isOwner && !isModerator {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you can only delete your own policies"})
+	if policy.CreatedBy != userID && !isModeratorOrAdmin(c, h.users, userID) {
+		respondError(c, http.StatusForbidden, "you can only delete your own policies")
 		return
 	}
 
 	if err := h.policies.Delete(c, policyID); err != nil {
 		h.logger.Error("failed to delete policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete policy"})
+		respondError(c, http.StatusInternalServerError, "failed to delete policy")
 		return
 	}
 
@@ -438,25 +430,25 @@ func (h *PolicyHandler) CreateAmendment(c *gin.Context) {
 	parentIDStr := c.Param("id")
 	parentID, err := bson.ObjectIDFromHex(parentIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	parentPolicy, err := h.policies.FindByID(c, parentID)
 	if err != nil {
 		h.logger.Error("failed to find parent policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find parent policy"})
+		respondError(c, http.StatusInternalServerError, "failed to find parent policy")
 		return
 	}
 	if parentPolicy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "parent policy not found"})
+		respondError(c, http.StatusNotFound, "parent policy not found")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -470,7 +462,7 @@ func (h *PolicyHandler) CreateAmendment(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -483,7 +475,7 @@ func (h *PolicyHandler) CreateAmendment(c *gin.Context) {
 	slug, err := h.policies.GenerateSlug(c, req.Title)
 	if err != nil {
 		h.logger.Error("failed to generate slug", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate slug"})
+		respondError(c, http.StatusInternalServerError, "failed to generate slug")
 		return
 	}
 
@@ -510,13 +502,13 @@ func (h *PolicyHandler) CreateAmendment(c *gin.Context) {
 	}
 
 	if err := amendment.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if err := h.policies.Create(c, amendment); err != nil {
 		h.logger.Error("failed to create amendment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create amendment"})
+		respondError(c, http.StatusInternalServerError, "failed to create amendment")
 		return
 	}
 

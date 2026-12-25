@@ -40,7 +40,7 @@ func (h *CrossReferenceHandler) Create(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -51,32 +51,32 @@ func (h *CrossReferenceHandler) Create(c *gin.Context) {
 		TargetID   string `json:"targetId"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if !validRefTypes[req.SourceType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "sourceType must be one of: research, debate, policy"})
+		respondError(c, http.StatusBadRequest, "sourceType must be one of: research, debate, policy")
 		return
 	}
 	if !validRefTypes[req.TargetType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "targetType must be one of: research, debate, policy"})
+		respondError(c, http.StatusBadRequest, "targetType must be one of: research, debate, policy")
 		return
 	}
 
 	sourceID, err := bson.ObjectIDFromHex(req.SourceID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid sourceId"})
+		respondError(c, http.StatusBadRequest, "invalid sourceId")
 		return
 	}
 	targetID, err := bson.ObjectIDFromHex(req.TargetID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid targetId"})
+		respondError(c, http.StatusBadRequest, "invalid targetId")
 		return
 	}
 
 	if sourceID == targetID && req.SourceType == req.TargetType {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "cannot reference an entity to itself"})
+		respondError(c, http.StatusBadRequest, "cannot reference an entity to itself")
 		return
 	}
 
@@ -91,11 +91,11 @@ func (h *CrossReferenceHandler) Create(c *gin.Context) {
 	created, err := h.refs.Create(c, ref)
 	if err != nil {
 		if errors.Is(err, repository.ErrDuplicateCrossReference) {
-			c.JSON(http.StatusConflict, gin.H{"error": "this cross-reference already exists"})
+			respondError(c, http.StatusConflict, "this cross-reference already exists")
 			return
 		}
 		h.logger.Error("failed to create cross-reference", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create cross-reference"})
+		respondError(c, http.StatusInternalServerError, "failed to create cross-reference")
 		return
 	}
 
@@ -108,20 +108,20 @@ func (h *CrossReferenceHandler) List(c *gin.Context) {
 	entityIDStr := c.Query("id")
 
 	if !validRefTypes[entityType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "type must be one of: research, debate, policy"})
+		respondError(c, http.StatusBadRequest, "type must be one of: research, debate, policy")
 		return
 	}
 
 	entityID, err := bson.ObjectIDFromHex(entityIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		respondError(c, http.StatusBadRequest, "invalid id")
 		return
 	}
 
 	refs, err := h.refs.GetForEntity(c, entityType, entityID)
 	if err != nil {
 		h.logger.Error("failed to list cross-references", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list cross-references"})
+		respondError(c, http.StatusInternalServerError, "failed to list cross-references")
 		return
 	}
 
@@ -137,31 +137,31 @@ func (h *CrossReferenceHandler) Delete(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	idStr := c.Param("id")
 	id, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		respondError(c, http.StatusBadRequest, "invalid id")
 		return
 	}
 
 	ref, err := h.refs.GetByID(c, id)
 	if err != nil || ref == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "cross-reference not found"})
+		respondError(c, http.StatusNotFound, "cross-reference not found")
 		return
 	}
 
 	if ref.CreatedBy != userID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "not authorized to delete this cross-reference"})
+		respondError(c, http.StatusForbidden, "not authorized to delete this cross-reference")
 		return
 	}
 
 	if err = h.refs.Delete(c, id); err != nil {
 		h.logger.Error("failed to delete cross-reference", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete cross-reference"})
+		respondError(c, http.StatusInternalServerError, "failed to delete cross-reference")
 		return
 	}
 

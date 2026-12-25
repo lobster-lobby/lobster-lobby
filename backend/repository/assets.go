@@ -241,7 +241,10 @@ func (r *AssetRepository) SetVote(ctx context.Context, assetID, userID string, v
 	now := time.Now().UTC()
 
 	// Get existing vote to calculate delta
-	existingVote, _ := r.GetVote(ctx, assetID, userID)
+	existingVote, err := r.GetVote(ctx, assetID, userID)
+	if err != nil {
+		return err
+	}
 	oldValue := 0
 	if existingVote != nil {
 		oldValue = existingVote.Value

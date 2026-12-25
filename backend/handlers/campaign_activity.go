@@ -35,11 +35,11 @@ func (h *CampaignActivityHandler) ListActivity(c *gin.Context) {
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil {
 		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
@@ -55,7 +55,7 @@ func (h *CampaignActivityHandler) ListActivity(c *gin.Context) {
 	activities, total, err := h.activities.ListByCampaign(c, opts)
 	if err != nil {
 		h.logger.Error("failed to list activities", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list activities"})
+		respondError(c, http.StatusInternalServerError, "failed to list activities")
 		return
 	}
 
@@ -74,11 +74,11 @@ func (h *CampaignActivityHandler) GetReachMetrics(c *gin.Context) {
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil {
 		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 

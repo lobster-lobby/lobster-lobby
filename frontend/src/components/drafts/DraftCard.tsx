@@ -5,6 +5,7 @@ import { Card, Badge } from '../ui'
 import DraftComments from './DraftComments'
 import DraftForm from './DraftForm'
 import type { Draft, DraftCategory } from '../../types/draft'
+import { relativeTime } from '../../formatting/dates'
 import styles from './DraftCard.module.css'
 
 interface DraftCardProps {
@@ -75,8 +76,7 @@ export default function DraftCard({ draft, onUpdated, onDeleted }: DraftCardProp
     onDeleted(draft.id)
   }
 
-  const updatedAt = new Date(draft.updatedAt)
-  const timeAgo = formatTimeAgo(updatedAt)
+  const timeAgo = relativeTime(draft.updatedAt)
 
   return (
     <Card className={styles.card}>
@@ -146,16 +146,4 @@ export default function DraftCard({ draft, onUpdated, onDeleted }: DraftCardProp
       )}
     </Card>
   )
-}
-
-function formatTimeAgo(date: Date): string {
-  const seconds = Math.floor((Date.now() - date.getTime()) / 1000)
-  if (seconds < 60) return 'just now'
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
-  const days = Math.floor(hours / 24)
-  if (days < 30) return `${days}d ago`
-  return date.toLocaleDateString()
 }

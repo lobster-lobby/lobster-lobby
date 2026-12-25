@@ -1,8 +1,8 @@
 GOFLAGS ?= -trimpath
 
-.PHONY: check test fmt-check vet lint test-backend test-scripts lint-frontend typecheck-frontend build-frontend check-backend check-frontend
+.PHONY: check test fmt-check vet lint test-backend test-scripts lint-frontend typecheck-frontend build-frontend check-backend check-frontend license-check
 
-check: check-backend check-frontend
+check: check-backend check-frontend license-check
 
 test: test-backend
 
@@ -39,3 +39,6 @@ typecheck-frontend:
 
 build-frontend:
 	cd frontend && npm run build
+
+license-check:
+	node scripts/check-licenses.mjs

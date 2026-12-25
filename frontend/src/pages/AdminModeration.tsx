@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Card, Spinner, EmptyState } from '../components/ui'
 import { getAccessToken } from '../hooks/useAuth'
 import type { FlaggedArgument } from '../types/debates'
-import { relativeTime } from '../utils/time'
+import { relativeTime } from '../formatting/dates'
 import styles from './AdminModeration.module.css'
 
 type ModerationAction = 'approve' | 'remove' | 'ban'

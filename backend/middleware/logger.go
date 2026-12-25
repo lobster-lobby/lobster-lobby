@@ -15,6 +15,7 @@ func Logger(logger *zap.Logger) gin.HandlerFunc {
 		c.Next()
 
 		logger.Info("request",
+			zap.String("request_id", GetRequestID(c)),
 			zap.String("method", c.Request.Method),
 			zap.String("path", path),
 			zap.Int("status", c.Writer.Status()),

@@ -1,6 +1,6 @@
 # PRD 008: Campaigns
 
-**Status:** Draft
+**Status:** Implemented
 **Author:** Victor Brechbill & Nova
 **Date:** 2026-03-16
 

@@ -39,14 +39,14 @@ func (h *NominationHandler) Nominate(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -54,11 +54,11 @@ func (h *NominationHandler) Nominate(c *gin.Context) {
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to find policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find policy"})
+		respondError(c, http.StatusInternalServerError, "failed to find policy")
 		return
 	}
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 
@@ -66,11 +66,11 @@ func (h *NominationHandler) Nominate(c *gin.Context) {
 	existing, err := h.nominations.FindByPolicyID(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to check existing nomination", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check existing nomination"})
+		respondError(c, http.StatusInternalServerError, "failed to check existing nomination")
 		return
 	}
 	if existing != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "a nomination already exists for this policy"})
+		respondError(c, http.StatusConflict, "a nomination already exists for this policy")
 		return
 	}
 
@@ -78,11 +78,11 @@ func (h *NominationHandler) Nominate(c *gin.Context) {
 	debateCount, err := h.nominations.CountDebateComments(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to count debate comments", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check eligibility"})
+		respondError(c, http.StatusInternalServerError, "failed to check eligibility")
 		return
 	}
 	if debateCount < 10 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "policy must have at least 10 debate comments"})
+		respondError(c, http.StatusBadRequest, "policy must have at least 10 debate comments")
 		return
 	}
 
@@ -90,11 +90,11 @@ func (h *NominationHandler) Nominate(c *gin.Context) {
 	researchCount, err := h.nominations.CountResearchSubmissions(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to count research submissions", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check eligibility"})
+		respondError(c, http.StatusInternalServerError, "failed to check eligibility")
 		return
 	}
 	if researchCount < 3 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "policy must have at least 3 research submissions"})
+		respondError(c, http.StatusBadRequest, "policy must have at least 3 research submissions")
 		return
 	}
 
@@ -102,18 +102,18 @@ func (h *NominationHandler) Nominate(c *gin.Context) {
 	user, err := h.users.FindByID(c, userID)
 	if err != nil {
 		h.logger.Error("failed to find user", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify user"})
+		respondError(c, http.StatusInternalServerError, "failed to verify user")
 		return
 	}
 	if user == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+		respondError(c, http.StatusUnauthorized, "user not found")
 		return
 	}
 
 	isCreator := policy.CreatedBy == userID
 	hasReputation := user.Reputation.Score >= 200
 	if !isCreator && !hasReputation {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you must be the policy creator or have reputation >= 200 to nominate"})
+		respondError(c, http.StatusForbidden, "you must be the policy creator or have reputation >= 200 to nominate")
 		return
 	}
 
@@ -124,13 +124,13 @@ func (h *NominationHandler) Nominate(c *gin.Context) {
 	}
 
 	if err := nomination.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if err := h.nominations.Create(c, nomination); err != nil {
 		h.logger.Error("failed to create nomination", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create nomination"})
+		respondError(c, http.StatusInternalServerError, "failed to create nomination")
 		return
 	}
 
@@ -142,14 +142,14 @@ func (h *NominationHandler) Endorse(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -157,15 +157,15 @@ func (h *NominationHandler) Endorse(c *gin.Context) {
 	user, err := h.users.FindByID(c, userID)
 	if err != nil {
 		h.logger.Error("failed to find user", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify user"})
+		respondError(c, http.StatusInternalServerError, "failed to verify user")
 		return
 	}
 	if user == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+		respondError(c, http.StatusUnauthorized, "user not found")
 		return
 	}
 	if user.Reputation.Score < models.EndorserMinReputation {
-		c.JSON(http.StatusForbidden, gin.H{"error": "reputation must be at least 50 to endorse nominations"})
+		respondError(c, http.StatusForbidden, "reputation must be at least 50 to endorse nominations")
 		return
 	}
 
@@ -173,22 +173,22 @@ func (h *NominationHandler) Endorse(c *gin.Context) {
 	existing, err := h.nominations.FindByPolicyID(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to find nomination", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find nomination"})
+		respondError(c, http.StatusInternalServerError, "failed to find nomination")
 		return
 	}
 	if existing == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "no nomination found for this policy"})
+		respondError(c, http.StatusNotFound, "no nomination found for this policy")
 		return
 	}
 	if existing.Status != models.NominationStatusPending {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "nomination is no longer pending"})
+		respondError(c, http.StatusBadRequest, "nomination is no longer pending")
 		return
 	}
 
 	// Check not already endorsed by this user
 	for _, e := range existing.Endorsers {
 		if e.UserID == userID {
-			c.JSON(http.StatusConflict, gin.H{"error": "you have already endorsed this nomination"})
+			respondError(c, http.StatusConflict, "you have already endorsed this nomination")
 			return
 		}
 	}
@@ -196,11 +196,11 @@ func (h *NominationHandler) Endorse(c *gin.Context) {
 	nomination, err := h.nominations.AddEndorsement(c, policyID, userID)
 	if err != nil {
 		h.logger.Error("failed to add endorsement", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to add endorsement"})
+		respondError(c, http.StatusInternalServerError, "failed to add endorsement")
 		return
 	}
 	if nomination == nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "endorsement could not be added"})
+		respondError(c, http.StatusConflict, "endorsement could not be added")
 		return
 	}
 
@@ -238,38 +238,38 @@ func (h *NominationHandler) CampaignReadiness(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to find policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find policy"})
+		respondError(c, http.StatusInternalServerError, "failed to find policy")
 		return
 	}
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 
 	debateCount, err := h.nominations.CountDebateComments(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to count debate comments", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count debate comments"})
+		respondError(c, http.StatusInternalServerError, "failed to count debate comments")
 		return
 	}
 	researchCount, err := h.nominations.CountResearchSubmissions(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to count research submissions", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to count research submissions"})
+		respondError(c, http.StatusInternalServerError, "failed to count research submissions")
 		return
 	}
 
 	nomination, err := h.nominations.FindByPolicyID(c, policyID)
 	if err != nil {
 		h.logger.Error("failed to find nomination", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find nomination"})
+		respondError(c, http.StatusInternalServerError, "failed to find nomination")
 		return
 	}
 

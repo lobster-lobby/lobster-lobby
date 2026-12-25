@@ -8,13 +8,12 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/lobster-lobby/lobster-lobby/docs"
 )
 
 //go:embed swagger-ui/*
 var swaggerUI embed.FS
-
-//go:embed docs/openapi.yaml
-var openAPISpec []byte
 
 // SwaggerDocs serves the Swagger UI and OpenAPI spec
 func SwaggerDocs() gin.HandlerFunc {
@@ -30,7 +29,7 @@ func SwaggerDocs() gin.HandlerFunc {
 
 		// Serve embedded OpenAPI spec
 		if path == "/openapi.yaml" || path == "openapi.yaml" {
-			c.Data(http.StatusOK, "application/yaml", openAPISpec)
+			c.Data(http.StatusOK, "application/yaml", docs.OpenAPISpec)
 			return
 		}
 

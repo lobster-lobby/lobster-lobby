@@ -286,8 +286,6 @@ func (r *PolicyRepository) calculateHotScore(p *models.Policy) float64 {
 }
 
 func (r *PolicyRepository) getSortField(sort string) bson.D {
-	now := time.Now().UTC()
-
 	switch sort {
 	case "new":
 		return bson.D{{Key: "createdAt", Value: -1}}
@@ -302,7 +300,6 @@ func (r *PolicyRepository) getSortField(sort string) bson.D {
 	case "hot":
 		fallthrough
 	default:
-		_ = now
 		return bson.D{{Key: "hotScore", Value: -1}}
 	}
 }

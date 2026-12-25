@@ -216,15 +216,17 @@ func (r *DebateRepository) ToggleVote(ctx context.Context, userID, argumentID, d
 		oldValue = existing.Value
 	}
 
-	// Compute new value using toggle logic
-	newValue, delta := ComputeVoteToggle(oldValue, value)
+	// Compute new value using toggle logic; score is recomputed from returned counters below.
+	newValue, _ = ComputeVoteToggle(oldValue, value)
 
 	if newValue == 0 {
 		// Remove vote
-		_, _ = r.votes.DeleteOne(ctx, bson.M{
+		if _, err = r.votes.DeleteOne(ctx, bson.M{
 			"userId":     userID,
 			"argumentId": argumentID,
-		})
+		}); err != nil {
+			return 0, err
+		}
 	} else {
 		// Upsert vote
 		_, err = r.votes.UpdateOne(ctx,
@@ -257,8 +259,6 @@ func (r *DebateRepository) ToggleVote(ctx context.Context, userID, argumentID, d
 	case -1:
 		inc["downvotes"] = getOrDefault(inc, "downvotes") + 1
 	}
-
-	_ = delta // used for clarity; score derived from returned document below
 
 	if len(inc) > 0 {
 		// Atomically increment counters and return the updated document to compute score.

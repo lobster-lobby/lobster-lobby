@@ -1,6 +1,6 @@
 # PRD 004: Representative Lookup & Legislator Scorecards
 
-**Status:** Draft
+**Status:** Implemented (Partial — lookup and voting records built; scorecards planned)
 **Author:** Victor Brechbill & Nova
 **Date:** 2026-03-15
 

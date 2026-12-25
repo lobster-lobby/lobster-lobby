@@ -11,10 +11,8 @@ func Recovery(logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {
 			if err := recover(); err != nil {
-				logger.Error("panic recovered", zap.Any("error", err))
-				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
-					"error": "internal server error",
-				})
+				LoggerWithRequestID(logger, c).Error("panic recovered", zap.Any("error", err))
+				AbortWithError(c, http.StatusInternalServerError, "internal server error")
 			}
 		}()
 		c.Next()

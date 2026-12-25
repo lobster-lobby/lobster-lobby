@@ -168,24 +168,24 @@ func (h *AssetHandler) CreateTextAsset(c *gin.Context) {
 	campaign, err := h.campaigns.GetByID(c, campaignID)
 	if err != nil {
 		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	user, err := h.users.FindByID(c, userID)
 	if err != nil || user == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+		respondError(c, http.StatusUnauthorized, "user not found")
 		return
 	}
 
@@ -200,7 +200,7 @@ func (h *AssetHandler) CreateTextAsset(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -218,18 +218,18 @@ func (h *AssetHandler) CreateTextAsset(c *gin.Context) {
 	}
 
 	if err := asset.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if !asset.IsTextBased() {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "this endpoint is for text-based assets only, use /upload for file assets"})
+		respondError(c, http.StatusBadRequest, "this endpoint is for text-based assets only, use /upload for file assets")
 		return
 	}
 
 	if err := h.assets.Create(c, asset); err != nil {
 		h.logger.Error("failed to create asset", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create asset"})
+		respondError(c, http.StatusInternalServerError, "failed to create asset")
 		return
 	}
 
@@ -252,36 +252,36 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	campaign, err := h.campaigns.GetByID(c, campaignID)
 	if err != nil {
 		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	user, err := h.users.FindByID(c, userID)
 	if err != nil || user == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+		respondError(c, http.StatusUnauthorized, "user not found")
 		return
 	}
 
 	// Parse multipart form
 	if err := c.Request.ParseMultipartForm(maxPDFSize); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file too large"})
+		respondError(c, http.StatusBadRequest, "file too large")
 		return
 	}
 
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+		respondError(c, http.StatusBadRequest, "file is required")
 		return
 	}
 	defer file.Close()
@@ -307,7 +307,7 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 		seeker.Seek(0, io.SeekStart)
 	}
 	if !allowedMimeTypes[mimeType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "file type not allowed, must be PNG, JPEG, SVG, or PDF"})
+		respondError(c, http.StatusBadRequest, "file type not allowed, must be PNG, JPEG, SVG, or PDF")
 		return
 	}
 
@@ -317,7 +317,7 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 		maxSize = maxPDFSize
 	}
 	if header.Size > maxSize {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("file too large, max %dMB", maxSize/(1024*1024))})
+		respondError(c, http.StatusBadRequest, fmt.Sprintf("file too large, max %dMB", maxSize/(1024*1024)))
 		return
 	}
 
@@ -344,12 +344,12 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 
 	// Basic validation
 	if len(asset.Title) < 3 || len(asset.Title) > 200 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title must be between 3 and 200 characters"})
+		respondError(c, http.StatusBadRequest, "title must be between 3 and 200 characters")
 		return
 	}
 
 	if !models.ValidAssetTypes[asset.Type] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid asset type"})
+		respondError(c, http.StatusBadRequest, "invalid asset type")
 		return
 	}
 
@@ -357,12 +357,12 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	dirPath, err := resolveAssetDir(h.baseDir(), campaign.ID, asset.ID)
 	if err != nil {
 		h.logger.Error("failed to resolve asset directory", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save file"})
+		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
 	if err := os.MkdirAll(dirPath, 0755); err != nil {
 		h.logger.Error("failed to create asset directory", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save file"})
+		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
 
@@ -374,14 +374,14 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	dst, err := os.Create(filePath)
 	if err != nil {
 		h.logger.Error("failed to create file", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save file"})
+		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
 	defer dst.Close()
 
 	if _, err := io.Copy(dst, file); err != nil {
 		h.logger.Error("failed to write file", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save file"})
+		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
 
@@ -393,7 +393,7 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 		// Clean up file on error
 		os.RemoveAll(dirPath)
 		h.logger.Error("failed to create asset", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create asset"})
+		respondError(c, http.StatusInternalServerError, "failed to create asset")
 		return
 	}
 
@@ -416,11 +416,11 @@ func (h *AssetHandler) List(c *gin.Context) {
 	campaign, err := h.campaigns.GetByID(c, campaignID)
 	if err != nil {
 		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
@@ -438,7 +438,7 @@ func (h *AssetHandler) List(c *gin.Context) {
 	assets, total, err := h.assets.List(c, opts)
 	if err != nil {
 		h.logger.Error("failed to list assets", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list assets"})
+		respondError(c, http.StatusInternalServerError, "failed to list assets")
 		return
 	}
 
@@ -458,11 +458,11 @@ func (h *AssetHandler) Get(c *gin.Context) {
 	asset, err := h.assets.GetByID(c, assetID)
 	if err != nil {
 		h.logger.Error("failed to get asset", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get asset"})
+		respondError(c, http.StatusInternalServerError, "failed to get asset")
 		return
 	}
 	if asset == nil || asset.CampaignID.Hex() != campaignID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
+		respondError(c, http.StatusNotFound, "asset not found")
 		return
 	}
 
@@ -488,23 +488,23 @@ func (h *AssetHandler) ServeFile(c *gin.Context) {
 
 	asset, err := h.assets.GetByID(c, assetID)
 	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
+		respondError(c, http.StatusNotFound, "asset not found")
 		return
 	}
 
 	if asset.FileName == "" {
-		c.JSON(http.StatusNotFound, gin.H{"error": "no file associated with this asset"})
+		respondError(c, http.StatusNotFound, "no file associated with this asset")
 		return
 	}
 
 	filePath, safeName, err := resolveAssetFilePath(h.baseDir(), asset)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
+		respondError(c, http.StatusNotFound, "file not found")
 		return
 	}
 
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
+		respondError(c, http.StatusNotFound, "file not found")
 		return
 	}
 
@@ -519,7 +519,7 @@ func (h *AssetHandler) Download(c *gin.Context) {
 
 	asset, err := h.assets.GetByID(c, assetID)
 	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
+		respondError(c, http.StatusNotFound, "asset not found")
 		return
 	}
 
@@ -535,11 +535,11 @@ func (h *AssetHandler) Download(c *gin.Context) {
 		// File asset - serve file
 		filePath, safeName, err := resolveAssetFilePath(h.baseDir(), asset)
 		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
+			respondError(c, http.StatusNotFound, "file not found")
 			return
 		}
 		if _, err := os.Stat(filePath); os.IsNotExist(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
+			respondError(c, http.StatusNotFound, "file not found")
 			return
 		}
 		c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", safeHeaderFilename(safeName)))
@@ -576,7 +576,7 @@ func (h *AssetHandler) BatchVotes(c *gin.Context) {
 	votes, err := h.assets.GetBatchVotes(c, ids, userIDStr.(string))
 	if err != nil {
 		h.logger.Error("failed to get batch votes", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get votes"})
+		respondError(c, http.StatusInternalServerError, "failed to get votes")
 		return
 	}
 
@@ -590,7 +590,7 @@ func (h *AssetHandler) Vote(c *gin.Context) {
 
 	asset, err := h.assets.GetByID(c, assetID)
 	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
+		respondError(c, http.StatusNotFound, "asset not found")
 		return
 	}
 
@@ -601,18 +601,18 @@ func (h *AssetHandler) Vote(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Value != 1 && req.Value != -1 && req.Value != 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "value must be 1, -1, or 0"})
+		respondError(c, http.StatusBadRequest, "value must be 1, -1, or 0")
 		return
 	}
 
 	if err := h.assets.SetVote(c, assetID, userIDStr.(string), req.Value); err != nil {
 		h.logger.Error("failed to set vote", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to vote"})
+		respondError(c, http.StatusInternalServerError, "failed to vote")
 		return
 	}
 
@@ -632,7 +632,7 @@ func (h *AssetHandler) Share(c *gin.Context) {
 
 	asset, err := h.assets.GetByID(c, assetID)
 	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
+		respondError(c, http.StatusNotFound, "asset not found")
 		return
 	}
 
@@ -641,7 +641,7 @@ func (h *AssetHandler) Share(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -654,13 +654,13 @@ func (h *AssetHandler) Share(c *gin.Context) {
 	}
 
 	if !validPlatforms[req.Platform] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "platform must be twitter, facebook, email, print, or other"})
+		respondError(c, http.StatusBadRequest, "platform must be twitter, facebook, email, print, or other")
 		return
 	}
 
 	if err := h.assets.IncrementShare(c, assetID, req.Platform); err != nil {
 		h.logger.Error("failed to increment share", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to track share"})
+		respondError(c, http.StatusInternalServerError, "failed to track share")
 		return
 	}
 
@@ -689,7 +689,7 @@ func (h *AssetHandler) Update(c *gin.Context) {
 
 	asset, err := h.assets.GetByID(c, assetID)
 	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
+		respondError(c, http.StatusNotFound, "asset not found")
 		return
 	}
 
@@ -698,7 +698,7 @@ func (h *AssetHandler) Update(c *gin.Context) {
 
 	// Check ownership
 	if asset.CreatedBy != userID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you can only edit your own assets"})
+		respondError(c, http.StatusForbidden, "you can only edit your own assets")
 		return
 	}
 
@@ -711,7 +711,7 @@ func (h *AssetHandler) Update(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -719,7 +719,7 @@ func (h *AssetHandler) Update(c *gin.Context) {
 
 	if req.Title != nil {
 		if len(*req.Title) < 3 || len(*req.Title) > 200 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "title must be between 3 and 200 characters"})
+			respondError(c, http.StatusBadRequest, "title must be between 3 and 200 characters")
 			return
 		}
 		updates["title"] = *req.Title
@@ -727,7 +727,7 @@ func (h *AssetHandler) Update(c *gin.Context) {
 
 	if req.Content != nil {
 		if len(*req.Content) < 10 || len(*req.Content) > 50000 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "content must be between 10 and 50000 characters"})
+			respondError(c, http.StatusBadRequest, "content must be between 10 and 50000 characters")
 			return
 		}
 		updates["content"] = *req.Content
@@ -735,7 +735,7 @@ func (h *AssetHandler) Update(c *gin.Context) {
 
 	if req.Description != nil {
 		if len(*req.Description) > 1000 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "description must be at most 1000 characters"})
+			respondError(c, http.StatusBadRequest, "description must be at most 1000 characters")
 			return
 		}
 		updates["description"] = *req.Description
@@ -750,14 +750,14 @@ func (h *AssetHandler) Update(c *gin.Context) {
 	}
 
 	if len(updates) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "no updates provided"})
+		respondError(c, http.StatusBadRequest, "no updates provided")
 		return
 	}
 
 	updatedAsset, err := h.assets.Update(c, assetID, updates)
 	if err != nil {
 		h.logger.Error("failed to update asset", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update asset"})
+		respondError(c, http.StatusInternalServerError, "failed to update asset")
 		return
 	}
 
@@ -771,7 +771,7 @@ func (h *AssetHandler) Delete(c *gin.Context) {
 
 	asset, err := h.assets.GetByID(c, assetID)
 	if err != nil || asset == nil || asset.CampaignID.Hex() != campaignID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "asset not found"})
+		respondError(c, http.StatusNotFound, "asset not found")
 		return
 	}
 
@@ -779,16 +779,8 @@ func (h *AssetHandler) Delete(c *gin.Context) {
 	userID, _ := bson.ObjectIDFromHex(userIDStr.(string))
 
 	// Check authorization: owner or moderator
-	isOwner := asset.CreatedBy == userID
-
-	isModerator := false
-	user, err := h.users.FindByID(c, userID)
-	if err == nil && user != nil {
-		isModerator = user.Role == "moderator" || user.Role == "admin"
-	}
-
-	if !isOwner && !isModerator {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you can only delete your own assets"})
+	if asset.CreatedBy != userID && !isModeratorOrAdmin(c, h.users, userID) {
+		respondError(c, http.StatusForbidden, "you can only delete your own assets")
 		return
 	}
 
@@ -801,7 +793,7 @@ func (h *AssetHandler) Delete(c *gin.Context) {
 
 	if err := h.assets.Delete(c, asset.ID.Hex()); err != nil {
 		h.logger.Error("failed to delete asset", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete asset"})
+		respondError(c, http.StatusInternalServerError, "failed to delete asset")
 		return
 	}
 
