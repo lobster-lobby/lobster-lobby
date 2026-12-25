@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
@@ -196,25 +197,63 @@ func (h *RepresentativeHandler) Update(c *gin.Context) {
 		return
 	}
 
-	var req map[string]interface{}
-	if err := c.ShouldBindJSON(&req); err != nil {
+	var req struct {
+		Name        *string             `json:"name"`
+		Title       *string             `json:"title"`
+		Party       *string             `json:"party"`
+		State       *string             `json:"state"`
+		District    *string             `json:"district"`
+		Chamber     *string             `json:"chamber"`
+		Level       *string             `json:"level"`
+		Bio         *string             `json:"bio"`
+		PhotoURL    *string             `json:"photoUrl"`
+		ContactInfo *models.ContactInfo `json:"contactInfo"`
+		SocialMedia *map[string]string  `json:"socialMedia"`
+	}
+	if c.Request.Body == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "request body is required"})
+		return
+	}
+	dec := json.NewDecoder(c.Request.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	// Only allow updating specific fields
-	allowed := map[string]string{
-		"name": "name", "title": "title", "party": "party",
-		"state": "state", "district": "district", "chamber": "chamber",
-		"level": "level", "bio": "bio", "photoUrl": "photoUrl",
-		"contactInfo": "contactInfo", "socialMedia": "socialMedia",
-	}
-
 	updates := bson.M{}
-	for key, bsonKey := range allowed {
-		if val, ok := req[key]; ok {
-			updates[bsonKey] = val
-		}
+	if req.Name != nil {
+		updates["name"] = *req.Name
+	}
+	if req.Title != nil {
+		updates["title"] = *req.Title
+	}
+	if req.Party != nil {
+		updates["party"] = *req.Party
+	}
+	if req.State != nil {
+		updates["state"] = *req.State
+	}
+	if req.District != nil {
+		updates["district"] = *req.District
+	}
+	if req.Chamber != nil {
+		updates["chamber"] = *req.Chamber
+	}
+	if req.Level != nil {
+		updates["level"] = *req.Level
+	}
+	if req.Bio != nil {
+		updates["bio"] = *req.Bio
+	}
+	if req.PhotoURL != nil {
+		updates["photoUrl"] = *req.PhotoURL
+	}
+	if req.ContactInfo != nil {
+		updates["contactInfo"] = *req.ContactInfo
+	}
+	if req.SocialMedia != nil {
+		updates["socialMedia"] = *req.SocialMedia
 	}
 
 	if len(updates) == 0 {

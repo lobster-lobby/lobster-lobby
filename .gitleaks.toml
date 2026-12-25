@@ -1,3 +1,6 @@
+[extend]
+useDefault = true
+
 [allowlist]
   description = "Lobster Lobby gitleaks allowlist"
   regexTarget = "line"
