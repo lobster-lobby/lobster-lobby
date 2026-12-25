@@ -328,7 +328,7 @@ func (r *DebateRepository) ListArgumentsControversial(ctx context.Context, debat
 		bson.M{"$match": bson.M{"debateId": debateID}},
 		bson.M{"$addFields": bson.M{
 			"totalVotes": bson.M{"$add": bson.A{"$upvotes", "$downvotes"}},
-			"absScore": bson.M{"$abs": bson.M{"$subtract": bson.A{"$upvotes", "$downvotes"}}},
+			"absScore":   bson.M{"$abs": bson.M{"$subtract": bson.A{"$upvotes", "$downvotes"}}},
 		}},
 		// Controversial score: high total votes, low absolute score
 		bson.M{"$addFields": bson.M{

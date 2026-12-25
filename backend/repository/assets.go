@@ -197,8 +197,8 @@ func (r *AssetRepository) IncrementShare(ctx context.Context, id string, platfor
 		bson.M{"_id": oid},
 		bson.M{
 			"$inc": bson.M{
-				"shareCount":                       1,
-				"sharesByPlatform." + platform:     1,
+				"shareCount":                   1,
+				"sharesByPlatform." + platform: 1,
 			},
 			"$set": bson.M{"updatedAt": time.Now().UTC()},
 		},

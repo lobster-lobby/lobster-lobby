@@ -252,7 +252,7 @@ func (r *CommentRepository) React(ctx context.Context, userID, commentID bson.Ob
 	return nil
 }
 
-func getOrDefault(m bson.M, key string, ) int {
+func getOrDefault(m bson.M, key string) int {
 	if v, ok := m[key]; ok {
 		return v.(int)
 	}

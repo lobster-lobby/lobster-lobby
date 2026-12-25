@@ -133,11 +133,11 @@ func TestSortOrdering_ControversialRanking(t *testing.T) {
 		upvotes   int
 		downvotes int
 	}{
-		{"even 50/50", 50, 50},      // most controversial: high engagement, even split
-		{"even 10/10", 10, 10},      // controversial but less engagement
+		{"even 50/50", 50, 50}, // most controversial: high engagement, even split
+		{"even 10/10", 10, 10}, // controversial but less engagement
 		{"slight lean 15/10", 15, 10},
-		{"one-sided 20/0", 20, 0},   // not controversial at all
-		{"no votes", 0, 0},          // no engagement
+		{"one-sided 20/0", 20, 0}, // not controversial at all
+		{"no votes", 0, 0},        // no engagement
 	}
 
 	prevScore := float64(999)

@@ -74,9 +74,9 @@ func (r *NominationRepository) AddEndorsement(ctx context.Context, policyID, use
 	result := r.coll.FindOneAndUpdate(
 		ctx,
 		bson.M{
-			"policyId":          policyID,
-			"status":            models.NominationStatusPending,
-			"endorsers.userId":  bson.M{"$ne": userID},
+			"policyId":         policyID,
+			"status":           models.NominationStatusPending,
+			"endorsers.userId": bson.M{"$ne": userID},
 		},
 		bson.M{
 			"$push": bson.M{"endorsers": endorsement},

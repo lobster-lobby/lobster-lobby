@@ -54,15 +54,15 @@ func (h *UserHandler) GetProfile(c *gin.Context) {
 
 	// Public profile response - hide email unless viewing own profile
 	response := gin.H{
-		"id":          user.ID,
-		"username":    user.Username,
-		"displayName": user.DisplayName,
-		"bio":         user.Bio,
-		"type":        user.Type,
-		"role":        user.Role,
-		"reputation":  user.Reputation,
-		"createdAt":   user.CreatedAt,
-		"stats":       stats,
+		"id":           user.ID,
+		"username":     user.Username,
+		"displayName":  user.DisplayName,
+		"bio":          user.Bio,
+		"type":         user.Type,
+		"role":         user.Role,
+		"reputation":   user.Reputation,
+		"createdAt":    user.CreatedAt,
+		"stats":        stats,
 		"isOwnProfile": isOwnProfile,
 	}
 

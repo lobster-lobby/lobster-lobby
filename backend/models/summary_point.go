@@ -24,9 +24,9 @@ type Endorsement struct {
 }
 
 type SummaryPoint struct {
-	ID              bson.ObjectID `bson:"_id,omitempty" json:"id"`
-	PolicyID        bson.ObjectID `bson:"policyId" json:"policyId"`
-	AuthorID        bson.ObjectID `bson:"authorId" json:"authorId"`
+	ID              bson.ObjectID  `bson:"_id,omitempty" json:"id"`
+	PolicyID        bson.ObjectID  `bson:"policyId" json:"policyId"`
+	AuthorID        bson.ObjectID  `bson:"authorId" json:"authorId"`
 	SourceCommentID *bson.ObjectID `bson:"sourceCommentId,omitempty" json:"sourceCommentId,omitempty"`
 	Content         string         `bson:"content" json:"content"`
 	Position        string         `bson:"position" json:"position"` // support|oppose|consensus

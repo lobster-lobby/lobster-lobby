@@ -116,12 +116,12 @@ func TestVoteCountConsistency_DownvoteThenRemove(t *testing.T) {
 func TestVoteCountConsistency_ChangeVote(t *testing.T) {
 	// Start with upvote, change to downvote
 	upvotes, downvotes := 0, 0
-	upvotes, downvotes, score := applyDelta(upvotes, downvotes, 0, 1)   // upvote
-	upvotes, downvotes, score = applyDelta(upvotes, downvotes, 1, -1)   // change to downvote
+	upvotes, downvotes, score := applyDelta(upvotes, downvotes, 0, 1) // upvote
+	upvotes, downvotes, score = applyDelta(upvotes, downvotes, 1, -1) // change to downvote
 	if upvotes != 0 || downvotes != 1 || score != -1 {
 		t.Errorf("after change upvote→downvote: want (0,1,-1) got (%d,%d,%d)", upvotes, downvotes, score)
 	}
-	upvotes, downvotes, score = applyDelta(upvotes, downvotes, -1, 1)   // change back to upvote
+	upvotes, downvotes, score = applyDelta(upvotes, downvotes, -1, 1) // change back to upvote
 	if upvotes != 1 || downvotes != 0 || score != 1 {
 		t.Errorf("after change downvote→upvote: want (1,0,1) got (%d,%d,%d)", upvotes, downvotes, score)
 	}
@@ -132,13 +132,16 @@ func TestVoteCountConsistency_MultipleUsers(t *testing.T) {
 	upvotes, downvotes := 0, 0
 	// User 1: upvote
 	ud, dd := voteDelta(0, 1)
-	upvotes += ud; downvotes += dd
+	upvotes += ud
+	downvotes += dd
 	// User 2: downvote
 	ud, dd = voteDelta(0, -1)
-	upvotes += ud; downvotes += dd
+	upvotes += ud
+	downvotes += dd
 	// User 3: upvote
 	ud, dd = voteDelta(0, 1)
-	upvotes += ud; downvotes += dd
+	upvotes += ud
+	downvotes += dd
 
 	score := upvotes - downvotes
 	if upvotes != 2 || downvotes != 1 || score != 1 {
@@ -147,7 +150,8 @@ func TestVoteCountConsistency_MultipleUsers(t *testing.T) {
 
 	// User 2 changes downvote to upvote
 	ud, dd = voteDelta(-1, 1)
-	upvotes += ud; downvotes += dd
+	upvotes += ud
+	downvotes += dd
 	score = upvotes - downvotes
 	if upvotes != 3 || downvotes != 0 || score != 3 {
 		t.Errorf("after user2 changes: want (3,0,3) got (%d,%d,%d)", upvotes, downvotes, score)

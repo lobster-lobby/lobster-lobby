@@ -7,21 +7,21 @@ import (
 )
 
 type Research struct {
-	ID         bson.ObjectID `bson:"_id,omitempty" json:"id"`
-	PolicyID   bson.ObjectID `bson:"policyId" json:"policyId"`
-	AuthorID   bson.ObjectID `bson:"authorId" json:"authorId"`
-	AuthorType string        `bson:"authorType" json:"authorType"`
-	Title      string        `bson:"title" json:"title"`
-	Type       string        `bson:"type" json:"type"` // "analysis"|"news"|"data"|"academic"|"government"
-	Content    string        `bson:"content" json:"content"`
-	Sources    []Source      `bson:"sources" json:"sources"`
-	Upvotes    int           `bson:"upvotes" json:"upvotes"`
-	Downvotes  int           `bson:"downvotes" json:"downvotes"`
+	ID           bson.ObjectID `bson:"_id,omitempty" json:"id"`
+	PolicyID     bson.ObjectID `bson:"policyId" json:"policyId"`
+	AuthorID     bson.ObjectID `bson:"authorId" json:"authorId"`
+	AuthorType   string        `bson:"authorType" json:"authorType"`
+	Title        string        `bson:"title" json:"title"`
+	Type         string        `bson:"type" json:"type"` // "analysis"|"news"|"data"|"academic"|"government"
+	Content      string        `bson:"content" json:"content"`
+	Sources      []Source      `bson:"sources" json:"sources"`
+	Upvotes      int           `bson:"upvotes" json:"upvotes"`
+	Downvotes    int           `bson:"downvotes" json:"downvotes"`
 	Score        int           `bson:"score" json:"score"`
 	QualityScore float64       `bson:"qualityScore" json:"qualityScore"`
 	CitedBy      int           `bson:"citedBy" json:"citedBy"`
-	CreatedAt  time.Time     `bson:"createdAt" json:"createdAt"`
-	UpdatedAt  time.Time     `bson:"updatedAt" json:"updatedAt"`
+	CreatedAt    time.Time     `bson:"createdAt" json:"createdAt"`
+	UpdatedAt    time.Time     `bson:"updatedAt" json:"updatedAt"`
 }
 
 type Source struct {

@@ -91,7 +91,7 @@ func (c *Campaign) CalculateTrendingScore() float64 {
 	if ageHours < 1 {
 		ageHours = 1
 	}
-	activity := float64(c.Metrics.TotalShares*3+c.Metrics.UniqueParticipants*2+c.Metrics.CommentCount)
+	activity := float64(c.Metrics.TotalShares*3 + c.Metrics.UniqueParticipants*2 + c.Metrics.CommentCount)
 	return activity / ageHours
 }
 
