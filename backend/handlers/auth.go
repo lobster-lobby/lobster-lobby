@@ -197,6 +197,12 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		return
 	}
 
+	if !rt.ExpiresAt.IsZero() && rt.ExpiresAt.Before(time.Now()) {
+		_ = h.tokens.DeleteByToken(c, tokenVal)
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "refresh token expired"})
+		return
+	}
+
 	_ = h.tokens.DeleteByToken(c, tokenVal)
 
 	user, err := h.users.FindByID(c, rt.UserID)

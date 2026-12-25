@@ -1,0 +1,12 @@
+version: "2"
+
+linters:
+  default: none
+  # errcheck is intentionally omitted for now; pre-existing unchecked error
+  # returns in legacy repository and handler code are tracked separately for
+  # cleanup before enabling it.
+  enable:
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused

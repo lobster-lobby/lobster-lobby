@@ -15,10 +15,12 @@ const (
 	apiKeyCharset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 )
 
-type APIKeyService struct{}
+type APIKeyService struct {
+	bcryptCost int
+}
 
 func NewAPIKeyService() *APIKeyService {
-	return &APIKeyService{}
+	return &APIKeyService{bcryptCost: bcryptCost}
 }
 
 // GenerateKey creates a new API key with format ll_ + 48 random alphanumeric chars.
@@ -32,7 +34,11 @@ func (s *APIKeyService) GenerateKey() (fullKey, prefix, hash string, err error) 
 	fullKey = apiKeyPrefix + randomPart
 	prefix = randomPart[:keyPrefixLen]
 
-	hashBytes, err := bcrypt.GenerateFromPassword([]byte(fullKey), bcryptCost)
+	cost := s.bcryptCost
+	if cost == 0 {
+		cost = bcryptCost
+	}
+	hashBytes, err := bcrypt.GenerateFromPassword([]byte(fullKey), cost)
 	if err != nil {
 		return "", "", "", err
 	}

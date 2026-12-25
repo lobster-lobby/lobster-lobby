@@ -52,8 +52,12 @@ type CampaignCommentListOpts struct {
 
 func (r *CampaignCommentRepository) Create(ctx context.Context, comment *models.CampaignComment) error {
 	now := time.Now().UTC()
-	comment.CreatedAt = now
-	comment.UpdatedAt = now
+	if comment.CreatedAt.IsZero() {
+		comment.CreatedAt = now
+	}
+	if comment.UpdatedAt.IsZero() {
+		comment.UpdatedAt = comment.CreatedAt
+	}
 	if comment.ID.IsZero() {
 		comment.ID = bson.NewObjectID()
 	}

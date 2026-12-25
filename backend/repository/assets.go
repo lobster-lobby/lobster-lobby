@@ -197,8 +197,8 @@ func (r *AssetRepository) IncrementShare(ctx context.Context, id string, platfor
 		bson.M{"_id": oid},
 		bson.M{
 			"$inc": bson.M{
-				"shareCount":                       1,
-				"sharesByPlatform." + platform:     1,
+				"shareCount":                   1,
+				"sharesByPlatform." + platform: 1,
 			},
 			"$set": bson.M{"updatedAt": time.Now().UTC()},
 		},
@@ -282,16 +282,18 @@ func (r *AssetRepository) SetVote(ctx context.Context, assetID, userID string, v
 	downvoteDelta := 0
 
 	// Remove old vote effect
-	if oldValue == 1 {
+	switch oldValue {
+	case 1:
 		upvoteDelta--
-	} else if oldValue == -1 {
+	case -1:
 		downvoteDelta--
 	}
 
 	// Add new vote effect
-	if value == 1 {
+	switch value {
+	case 1:
 		upvoteDelta++
-	} else if value == -1 {
+	case -1:
 		downvoteDelta++
 	}
 

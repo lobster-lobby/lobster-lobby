@@ -200,7 +200,7 @@ func (s *SearchService) SearchPolicies(_ context.Context, query string, filters 
 	results := make([]SearchResult, 0, len(res.Hits))
 	for _, hit := range res.Hits {
 		var doc PolicyDocument
-		if err := hit.Decode(&doc); err != nil {
+		if err := hit.DecodeInto(&doc); err != nil {
 			continue
 		}
 		sr := SearchResult{PolicyDocument: doc}
@@ -269,7 +269,7 @@ func (s *SearchService) FindSimilar(_ context.Context, title, summary string) ([
 		}
 
 		var doc PolicyDocument
-		if err := hit.Decode(&doc); err != nil {
+		if err := hit.DecodeInto(&doc); err != nil {
 			continue
 		}
 

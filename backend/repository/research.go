@@ -242,14 +242,16 @@ func (r *ResearchRepository) ToggleVote(ctx context.Context, userID, researchID 
 
 	// Update research vote counters
 	inc := bson.M{}
-	if oldValue == 1 {
+	switch oldValue {
+	case 1:
 		inc["upvotes"] = -1
-	} else if oldValue == -1 {
+	case -1:
 		inc["downvotes"] = -1
 	}
-	if newValue == 1 {
+	switch newValue {
+	case 1:
 		inc["upvotes"] = getOrDefault(inc, "upvotes") + 1
-	} else if newValue == -1 {
+	case -1:
 		inc["downvotes"] = getOrDefault(inc, "downvotes") + 1
 	}
 
@@ -339,21 +341,21 @@ func (r *ResearchRepository) GetUserVote(ctx context.Context, userID, entityID b
 
 func (r *ResearchRepository) toResponse(ctx context.Context, research *models.Research, userID *bson.ObjectID) (*models.ResearchResponse, error) {
 	resp := &models.ResearchResponse{
-		ID:         research.ID,
-		PolicyID:   research.PolicyID,
-		AuthorID:   research.AuthorID,
-		AuthorType: research.AuthorType,
-		Title:      research.Title,
-		Type:       research.Type,
-		Content:    research.Content,
-		Sources:    research.Sources,
-		Upvotes:    research.Upvotes,
-		Downvotes:  research.Downvotes,
-		Score:      research.Score,
+		ID:           research.ID,
+		PolicyID:     research.PolicyID,
+		AuthorID:     research.AuthorID,
+		AuthorType:   research.AuthorType,
+		Title:        research.Title,
+		Type:         research.Type,
+		Content:      research.Content,
+		Sources:      research.Sources,
+		Upvotes:      research.Upvotes,
+		Downvotes:    research.Downvotes,
+		Score:        research.Score,
 		CitedBy:      research.CitedBy,
 		QualityScore: research.QualityScore,
 		CreatedAt:    research.CreatedAt,
-		UpdatedAt:  research.UpdatedAt,
+		UpdatedAt:    research.UpdatedAt,
 	}
 
 	r.enrichResponse(ctx, resp)

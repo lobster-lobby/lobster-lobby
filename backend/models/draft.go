@@ -12,9 +12,9 @@ type Draft struct {
 	AuthorID     bson.ObjectID `bson:"authorId" json:"authorId"`
 	AuthorName   string        `bson:"authorName" json:"authorName"`
 	Title        string        `bson:"title" json:"title"`
-	Content      string        `bson:"content" json:"content"` // Markdown
+	Content      string        `bson:"content" json:"content"`   // Markdown
 	Category     string        `bson:"category" json:"category"` // amendment, talking-point, position-statement, full-text
-	Status       string        `bson:"status" json:"status"` // draft, published, archived
+	Status       string        `bson:"status" json:"status"`     // draft, published, archived
 	Endorsements int           `bson:"endorsements" json:"endorsements"`
 	Version      int           `bson:"version" json:"version"`
 	CreatedAt    time.Time     `bson:"createdAt" json:"createdAt"`

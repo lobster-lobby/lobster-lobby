@@ -245,14 +245,16 @@ func (r *DebateRepository) ToggleVote(ctx context.Context, userID, argumentID, d
 
 	// Update argument vote counters
 	inc := bson.M{}
-	if oldValue == 1 {
+	switch oldValue {
+	case 1:
 		inc["upvotes"] = -1
-	} else if oldValue == -1 {
+	case -1:
 		inc["downvotes"] = -1
 	}
-	if newValue == 1 {
+	switch newValue {
+	case 1:
 		inc["upvotes"] = getOrDefault(inc, "upvotes") + 1
-	} else if newValue == -1 {
+	case -1:
 		inc["downvotes"] = getOrDefault(inc, "downvotes") + 1
 	}
 
@@ -328,7 +330,7 @@ func (r *DebateRepository) ListArgumentsControversial(ctx context.Context, debat
 		bson.M{"$match": bson.M{"debateId": debateID}},
 		bson.M{"$addFields": bson.M{
 			"totalVotes": bson.M{"$add": bson.A{"$upvotes", "$downvotes"}},
-			"absScore": bson.M{"$abs": bson.M{"$subtract": bson.A{"$upvotes", "$downvotes"}}},
+			"absScore":   bson.M{"$abs": bson.M{"$subtract": bson.A{"$upvotes", "$downvotes"}}},
 		}},
 		// Controversial score: high total votes, low absolute score
 		bson.M{"$addFields": bson.M{

@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components */
 import {
   createContext,
   useContext,
@@ -285,6 +284,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 }
 
+// Context hook is co-located with its provider; Fast Refresh only reloads components.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext)
   if (!ctx) {

@@ -297,15 +297,15 @@ func (h *NominationHandler) CampaignReadiness(c *gin.Context) {
 	isReady := policy.Status == models.PolicyStatusReadyForCampaign
 
 	c.JSON(http.StatusOK, gin.H{
-		"eligible":              eligible,
-		"isReady":               isReady,
-		"debateCount":           debateCount,
-		"debateRequired":        10,
-		"researchCount":         researchCount,
-		"researchRequired":      3,
-		"endorsementCount":      endorsementCount,
-		"endorsementsRequired":  models.EndorsementsRequired,
-		"nominationStatus":      nominationStatus,
-		"missing":               missing,
+		"eligible":             eligible,
+		"isReady":              isReady,
+		"debateCount":          debateCount,
+		"debateRequired":       10,
+		"researchCount":        researchCount,
+		"researchRequired":     3,
+		"endorsementCount":     endorsementCount,
+		"endorsementsRequired": models.EndorsementsRequired,
+		"nominationStatus":     nominationStatus,
+		"missing":              missing,
 	})
 }

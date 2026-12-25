@@ -173,7 +173,7 @@ func TestRepList_DBListing(t *testing.T) {
 
 	var resp struct {
 		Representatives []models.Representative `json:"representatives"`
-		Total           int64                    `json:"total"`
+		Total           int64                   `json:"total"`
 	}
 	json.Unmarshal(w.Body.Bytes(), &resp)
 	if len(resp.Representatives) != 1 {
@@ -251,7 +251,7 @@ func TestRepGetByID_Success(t *testing.T) {
 
 	var resp struct {
 		Representative models.Representative `json:"representative"`
-		VotingSummary  models.VotingSummary   `json:"votingSummary"`
+		VotingSummary  models.VotingSummary  `json:"votingSummary"`
 	}
 	json.Unmarshal(w.Body.Bytes(), &resp)
 	if resp.Representative.Name != "Jane Doe" {

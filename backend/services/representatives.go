@@ -27,13 +27,13 @@ type civicOffice struct {
 }
 
 type civicOfficial struct {
-	Name     string          `json:"name"`
-	Party    string          `json:"party"`
-	Phones   []string        `json:"phones"`
-	Emails   []string        `json:"emails"`
-	PhotoURL string          `json:"photoUrl"`
-	URLs     []string        `json:"urls"`
-	Channels []civicChannel  `json:"channels"`
+	Name     string         `json:"name"`
+	Party    string         `json:"party"`
+	Phones   []string       `json:"phones"`
+	Emails   []string       `json:"emails"`
+	PhotoURL string         `json:"photoUrl"`
+	URLs     []string       `json:"urls"`
+	Channels []civicChannel `json:"channels"`
 }
 
 type civicChannel struct {

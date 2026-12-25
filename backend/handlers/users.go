@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"net/mail"
 
@@ -9,15 +10,26 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/lobster-lobby/lobster-lobby/middleware"
+	"github.com/lobster-lobby/lobster-lobby/models"
 	"github.com/lobster-lobby/lobster-lobby/repository"
 )
 
+// UserStore abstracts user persistence for UserHandler testability.
+type UserStore interface {
+	FindByUsername(ctx context.Context, username string) (*models.User, error)
+	FindByEmail(ctx context.Context, email string) (*models.User, error)
+	FindByID(ctx context.Context, id bson.ObjectID) (*models.User, error)
+	Update(ctx context.Context, id bson.ObjectID, username, email, displayName, bio string) error
+	UpdatePassword(ctx context.Context, id bson.ObjectID, newPasswordHash string) error
+	Delete(ctx context.Context, id bson.ObjectID) error
+}
+
 type UserHandler struct {
-	users    *repository.UserRepository
+	users    UserStore
 	activity *repository.ActivityRepository
 }
 
-func NewUserHandler(users *repository.UserRepository, activity *repository.ActivityRepository) *UserHandler {
+func NewUserHandler(users UserStore, activity *repository.ActivityRepository) *UserHandler {
 	return &UserHandler{users: users, activity: activity}
 }
 
@@ -54,15 +66,15 @@ func (h *UserHandler) GetProfile(c *gin.Context) {
 
 	// Public profile response - hide email unless viewing own profile
 	response := gin.H{
-		"id":          user.ID,
-		"username":    user.Username,
-		"displayName": user.DisplayName,
-		"bio":         user.Bio,
-		"type":        user.Type,
-		"role":        user.Role,
-		"reputation":  user.Reputation,
-		"createdAt":   user.CreatedAt,
-		"stats":       stats,
+		"id":           user.ID,
+		"username":     user.Username,
+		"displayName":  user.DisplayName,
+		"bio":          user.Bio,
+		"type":         user.Type,
+		"role":         user.Role,
+		"reputation":   user.Reputation,
+		"createdAt":    user.CreatedAt,
+		"stats":        stats,
 		"isOwnProfile": isOwnProfile,
 	}
 

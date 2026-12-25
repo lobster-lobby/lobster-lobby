@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from 'react'
+import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import type { Representative, CivicOfficial } from '../types/representative'
 import { Pagination } from '../components/ui'
@@ -32,17 +32,16 @@ export default function Representatives() {
   const [hasSearchedAddress, setHasSearchedAddress] = useState(false)
   const [photoErrors, setPhotoErrors] = useState<Record<string, boolean>>({})
 
-  useEffect(() => {
-    fetchReps()
-  }, [page, party, state, chamber])
+  const searchRef = useRef(search)
+  searchRef.current = search
 
-  const fetchReps = async () => {
+  const fetchReps = useCallback(async () => {
     setLoading(true)
     try {
       const params = new URLSearchParams()
       params.set('page', String(page))
       params.set('perPage', String(perPage))
-      if (search) params.set('search', search)
+      if (searchRef.current) params.set('search', searchRef.current)
       if (party) params.set('party', party)
       if (state) params.set('state', state)
       if (chamber) params.set('chamber', chamber)
@@ -58,7 +57,11 @@ export default function Representatives() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [page, perPage, party, state, chamber])
+
+  useEffect(() => {
+    fetchReps()
+  }, [fetchReps])
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault()

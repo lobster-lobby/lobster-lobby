@@ -7,7 +7,7 @@ Thank you for your interest in making democracy work better! We welcome contribu
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feat/your-feature`
 3. Make your changes
-4. Run tests: `make test`
+4. Run all checks: `make check` (or backend tests only with `make test`)
 5. Submit a pull request
 
 ## Development Setup
@@ -39,8 +39,9 @@ npm run dev
 
 ## Code Style
 
-- **Go**: Follow standard Go conventions. Run `go vet` and `golangci-lint`.
-- **TypeScript/React**: ESLint + Prettier. Run `npm run lint`.
+- **All checks**: Run `make check` to run Go formatting (`gofmt`), `go vet`, `golangci-lint`, backend tests (`make test`), frontend ESLint (`--max-warnings 0`), TypeScript type-checking (`tsc --noEmit`), and the frontend production build.
+- **Go**: Follow standard Go conventions. Format with `gofmt -w backend`.
+- **TypeScript/React**: ESLint with `--max-warnings 0`. Run `npm run lint` in `frontend/`.
 - **CSS**: Use CSS custom properties (variables) for all colors. No hardcoded hex values.
 - **Commits**: Use conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`).
 

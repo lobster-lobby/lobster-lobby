@@ -47,13 +47,13 @@ func NewCampaignHandler(
 
 func (h *CampaignHandler) Create(c *gin.Context) {
 	var req struct {
-		Title       string              `json:"title"`
-		PolicyID    string              `json:"policyId"`
-		Objective   string              `json:"objective"`
-		Target      string              `json:"target"`
-		Description string              `json:"description"`
-		Milestones  []models.Milestone  `json:"milestones"`
-		Status      string              `json:"status"`
+		Title       string             `json:"title"`
+		PolicyID    string             `json:"policyId"`
+		Objective   string             `json:"objective"`
+		Target      string             `json:"target"`
+		Description string             `json:"description"`
+		Milestones  []models.Milestone `json:"milestones"`
+		Status      string             `json:"status"`
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -248,12 +248,12 @@ func (h *CampaignHandler) Update(c *gin.Context) {
 	}
 
 	var req struct {
-		Title             *string             `json:"title"`
-		Objective         *string             `json:"objective"`
-		Target            *string             `json:"target"`
-		Description       *string             `json:"description"`
-		Milestones        []models.Milestone  `json:"milestones"`
-		CompletionSummary *string             `json:"completionSummary"`
+		Title             *string            `json:"title"`
+		Objective         *string            `json:"objective"`
+		Target            *string            `json:"target"`
+		Description       *string            `json:"description"`
+		Milestones        []models.Milestone `json:"milestones"`
+		CompletionSummary *string            `json:"completionSummary"`
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {

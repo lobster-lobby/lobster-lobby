@@ -17,13 +17,13 @@ type CrossReference struct {
 }
 
 type CrossReferenceResponse struct {
-	ID         bson.ObjectID `json:"id"`
-	SourceType string        `json:"sourceType"`
-	SourceID   bson.ObjectID `json:"sourceId"`
-	SourceTitle string       `json:"sourceTitle"`
-	TargetType string        `json:"targetType"`
-	TargetID   bson.ObjectID `json:"targetId"`
-	TargetTitle string       `json:"targetTitle"`
-	CreatedBy  bson.ObjectID `json:"createdBy"`
-	CreatedAt  time.Time     `json:"createdAt"`
+	ID          bson.ObjectID `json:"id"`
+	SourceType  string        `json:"sourceType"`
+	SourceID    bson.ObjectID `json:"sourceId"`
+	SourceTitle string        `json:"sourceTitle"`
+	TargetType  string        `json:"targetType"`
+	TargetID    bson.ObjectID `json:"targetId"`
+	TargetTitle string        `json:"targetTitle"`
+	CreatedBy   bson.ObjectID `json:"createdBy"`
+	CreatedAt   time.Time     `json:"createdAt"`
 }

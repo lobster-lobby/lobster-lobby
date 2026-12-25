@@ -100,8 +100,8 @@ func (r *RepresentativeRepository) Upsert(ctx context.Context, rep *models.Repre
 	rep.UpdatedAt = now
 
 	filter := bson.M{
-		"name":   rep.Name,
-		"state":  rep.State,
+		"name":    rep.Name,
+		"state":   rep.State,
 		"chamber": rep.Chamber,
 	}
 

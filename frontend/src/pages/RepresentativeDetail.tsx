@@ -27,7 +27,7 @@ export default function RepresentativeDetail() {
 
   const perPage = 20
 
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
@@ -44,7 +44,7 @@ export default function RepresentativeDetail() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [id])
 
   const fetchVotes = useCallback(async () => {
     try {
@@ -84,7 +84,7 @@ export default function RepresentativeDetail() {
 
   useEffect(() => {
     fetchProfile()
-  }, [id])
+  }, [fetchProfile])
 
   useEffect(() => {
     if (id) fetchVotes()

@@ -46,8 +46,8 @@ func (h *AssetHandler) createAssetAddedEvent(campaignID bson.ObjectID, asset *mo
 }
 
 const (
-	maxImageSize = 10 * 1024 * 1024  // 10MB
-	maxPDFSize   = 25 * 1024 * 1024  // 25MB
+	maxImageSize = 10 * 1024 * 1024 // 10MB
+	maxPDFSize   = 25 * 1024 * 1024 // 25MB
 	assetDataDir = "data/campaign-assets"
 )
 
@@ -84,7 +84,7 @@ type AssetCampaignStore interface {
 type AssetHandler struct {
 	assets     AssetStore
 	campaigns  AssetCampaignStore
-	users      *repository.UserRepository
+	users      UserFinder
 	events     *repository.CampaignEventRepository
 	activities *repository.CampaignActivityRepository
 	logger     *zap.Logger
@@ -94,7 +94,7 @@ type AssetHandler struct {
 func NewAssetHandler(
 	assets AssetStore,
 	campaigns AssetCampaignStore,
-	users *repository.UserRepository,
+	users UserFinder,
 	events *repository.CampaignEventRepository,
 	activities *repository.CampaignActivityRepository,
 	logger *zap.Logger,

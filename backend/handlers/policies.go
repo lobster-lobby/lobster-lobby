@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,16 +16,29 @@ import (
 	"github.com/lobster-lobby/lobster-lobby/services"
 )
 
+// PolicyStore abstracts policy persistence for PolicyHandler testability.
+type PolicyStore interface {
+	Create(ctx context.Context, policy *models.Policy) error
+	FindByID(ctx context.Context, id bson.ObjectID) (*models.Policy, error)
+	FindBySlug(ctx context.Context, slug string) (*models.Policy, error)
+	Update(ctx context.Context, id bson.ObjectID, updates bson.M) error
+	Delete(ctx context.Context, id bson.ObjectID) error
+	List(ctx context.Context, opts repository.PolicyListOpts) ([]models.Policy, int64, error)
+	IncrementEngagement(ctx context.Context, id bson.ObjectID, field string) error
+	AddLinkedPolicy(ctx context.Context, policyID, linkedID bson.ObjectID) error
+	GenerateSlug(ctx context.Context, title string) (string, error)
+}
+
 type PolicyHandler struct {
-	policies      *repository.PolicyRepository
-	users         *repository.UserRepository
+	policies      PolicyStore
+	users         UserFinder
 	jwtSvc        *services.JWTService
 	logger        *zap.Logger
 	reputationSvc *services.ReputationService
 	searchSvc     *services.SearchService
 }
 
-func NewPolicyHandler(policies *repository.PolicyRepository, users *repository.UserRepository, jwtSvc *services.JWTService, logger *zap.Logger, reputationSvc *services.ReputationService, searchSvc *services.SearchService) *PolicyHandler {
+func NewPolicyHandler(policies PolicyStore, users UserFinder, jwtSvc *services.JWTService, logger *zap.Logger, reputationSvc *services.ReputationService, searchSvc *services.SearchService) *PolicyHandler {
 	return &PolicyHandler{policies: policies, users: users, jwtSvc: jwtSvc, logger: logger, reputationSvc: reputationSvc, searchSvc: searchSvc}
 }
 
@@ -409,11 +423,13 @@ func (h *PolicyHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	go func() {
-		if err := h.searchSvc.RemovePolicy(c.Request.Context(), policyID.Hex()); err != nil {
-			h.logger.Warn("failed to remove policy from search", zap.String("id", policyID.Hex()), zap.Error(err))
-		}
-	}()
+	if h.searchSvc != nil {
+		go func() {
+			if err := h.searchSvc.RemovePolicy(context.Background(), policyID.Hex()); err != nil {
+				h.logger.Warn("failed to remove policy from search", zap.String("id", policyID.Hex()), zap.Error(err))
+			}
+		}()
+	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "policy archived"})
 }

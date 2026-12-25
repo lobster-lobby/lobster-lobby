@@ -11,32 +11,45 @@ import (
 	"github.com/lobster-lobby/lobster-lobby/models"
 )
 
-// getTestDB returns a MongoDB connection for integration tests.
-// It uses MONGODB_TEST_URI env var, or skips if not set.
+// getTestDB returns a MongoDB connection to an isolated, uniquely named
+// database that is dropped automatically when the test finishes.
+// When MONGODB_URI (or MONGODB_TEST_URI) is set (e.g. in CI), connection
+// failures fail the test instead of skipping.
 func getTestDB(t *testing.T) *MongoDB {
-	uri := os.Getenv("MONGODB_TEST_URI")
+	t.Helper()
+
+	uri := os.Getenv("MONGODB_URI")
+	if uri == "" {
+		uri = os.Getenv("MONGODB_TEST_URI")
+	}
+	requireMongo := uri != ""
 	if uri == "" {
 		uri = "mongodb://localhost:27017"
 	}
 
-	db, err := Connect(uri, "lobster_lobby_test")
+	dbName := "ll_test_" + bson.NewObjectID().Hex()
+	db, err := Connect(uri, dbName)
 	if err != nil {
+		if requireMongo {
+			t.Fatalf("could not connect to MongoDB (%s): %v", uri, err)
+		}
 		t.Skipf("skipping integration test: could not connect to MongoDB: %v", err)
 	}
+
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := db.Database.Drop(ctx); err != nil {
+			t.Errorf("failed to drop test database %s: %v", dbName, err)
+		}
+		db.Disconnect()
+	})
 
 	return db
 }
 
-func cleanupComments(t *testing.T, db *MongoDB) {
-	ctx := context.Background()
-	db.Database.Collection("campaign_comments").Drop(ctx)
-	db.Database.Collection("campaign_comment_votes").Drop(ctx)
-}
-
 func TestCampaignCommentRepository_Create(t *testing.T) {
 	db := getTestDB(t)
-	defer db.Disconnect()
-	cleanupComments(t, db)
 
 	repo := NewCampaignCommentRepository(db)
 	ctx := context.Background()
@@ -69,8 +82,6 @@ func TestCampaignCommentRepository_Create(t *testing.T) {
 
 func TestCampaignCommentRepository_GetByID(t *testing.T) {
 	db := getTestDB(t)
-	defer db.Disconnect()
-	cleanupComments(t, db)
 
 	repo := NewCampaignCommentRepository(db)
 	ctx := context.Background()
@@ -114,8 +125,6 @@ func TestCampaignCommentRepository_GetByID(t *testing.T) {
 
 func TestCampaignCommentRepository_ListByCampaign(t *testing.T) {
 	db := getTestDB(t)
-	defer db.Disconnect()
-	cleanupComments(t, db)
 
 	repo := NewCampaignCommentRepository(db)
 	ctx := context.Background()
@@ -124,18 +133,21 @@ func TestCampaignCommentRepository_ListByCampaign(t *testing.T) {
 	otherCampaignID := bson.NewObjectID()
 	authorID := bson.NewObjectID()
 
-	// Create comments for our campaign
+	// Create comments with explicit timestamps to avoid timing-dependent sleeps
+	baseTime := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 3; i++ {
+		ts := baseTime.Add(time.Duration(i) * time.Minute)
 		comment := &models.CampaignComment{
 			CampaignID: campaignID,
 			AuthorID:   authorID,
 			AuthorName: "testuser",
 			Body:       "Comment " + string(rune('A'+i)),
+			CreatedAt:  ts,
+			UpdatedAt:  ts,
 		}
 		if err := repo.Create(ctx, comment); err != nil {
 			t.Fatalf("Create failed: %v", err)
 		}
-		time.Sleep(10 * time.Millisecond) // ensure different timestamps
 	}
 
 	// Create comment for different campaign
@@ -160,30 +172,33 @@ func TestCampaignCommentRepository_ListByCampaign(t *testing.T) {
 	}
 
 	if len(comments) != 3 {
-		t.Errorf("expected 3 comments, got %d", len(comments))
+		t.Fatalf("expected 3 comments, got %d", len(comments))
 	}
 
-	// Verify sorted by newest first
-	if len(comments) >= 2 {
-		if comments[0].CreatedAt.Before(comments[1].CreatedAt) {
-			t.Error("expected comments sorted by newest first")
-		}
+	// Verify sorted by newest first (C, B, A)
+	if comments[0].Body != "Comment C" || comments[1].Body != "Comment B" || comments[2].Body != "Comment A" {
+		t.Errorf("expected newest-first order [Comment C, Comment B, Comment A], got [%s, %s, %s]",
+			comments[0].Body, comments[1].Body, comments[2].Body)
+	}
+	if !comments[0].CreatedAt.After(comments[1].CreatedAt) || !comments[1].CreatedAt.After(comments[2].CreatedAt) {
+		t.Error("expected strictly descending CreatedAt timestamps")
 	}
 }
 
 func TestCampaignCommentRepository_Update(t *testing.T) {
 	db := getTestDB(t)
-	defer db.Disconnect()
-	cleanupComments(t, db)
 
 	repo := NewCampaignCommentRepository(db)
 	ctx := context.Background()
 
+	initialTime := time.Now().UTC().Add(-1 * time.Minute).Truncate(time.Millisecond)
 	comment := &models.CampaignComment{
 		CampaignID: bson.NewObjectID(),
 		AuthorID:   bson.NewObjectID(),
 		AuthorName: "testuser",
 		Body:       "Original body",
+		CreatedAt:  initialTime,
+		UpdatedAt:  initialTime,
 	}
 
 	if err := repo.Create(ctx, comment); err != nil {
@@ -200,15 +215,13 @@ func TestCampaignCommentRepository_Update(t *testing.T) {
 	if updated.Body != "Updated body" {
 		t.Errorf("expected body %q, got %q", "Updated body", updated.Body)
 	}
-	if updated.UpdatedAt.Equal(comment.UpdatedAt) {
-		t.Error("expected UpdatedAt to change")
+	if !updated.UpdatedAt.After(comment.UpdatedAt) {
+		t.Errorf("expected UpdatedAt (%v) to be after initial timestamp (%v)", updated.UpdatedAt, comment.UpdatedAt)
 	}
 }
 
 func TestCampaignCommentRepository_Delete(t *testing.T) {
 	db := getTestDB(t)
-	defer db.Disconnect()
-	cleanupComments(t, db)
 
 	repo := NewCampaignCommentRepository(db)
 	ctx := context.Background()
@@ -241,8 +254,6 @@ func TestCampaignCommentRepository_Delete(t *testing.T) {
 
 func TestCampaignCommentRepository_ToggleVote(t *testing.T) {
 	db := getTestDB(t)
-	defer db.Disconnect()
-	cleanupComments(t, db)
 
 	repo := NewCampaignCommentRepository(db)
 	ctx := context.Background()
@@ -270,7 +281,10 @@ func TestCampaignCommentRepository_ToggleVote(t *testing.T) {
 	}
 
 	// Verify comment votes updated
-	updated, _ := repo.GetByID(ctx, comment.ID.Hex())
+	updated, err := repo.GetByID(ctx, comment.ID.Hex())
+	if err != nil {
+		t.Fatalf("GetByID failed: %v", err)
+	}
 	if updated.Votes != 1 {
 		t.Errorf("expected comment votes 1, got %d", updated.Votes)
 	}
@@ -284,13 +298,18 @@ func TestCampaignCommentRepository_ToggleVote(t *testing.T) {
 		t.Errorf("expected vote value 0 after toggle, got %d", newVote)
 	}
 
-	updated, _ = repo.GetByID(ctx, comment.ID.Hex())
+	updated, err = repo.GetByID(ctx, comment.ID.Hex())
+	if err != nil {
+		t.Fatalf("GetByID failed: %v", err)
+	}
 	if updated.Votes != 0 {
 		t.Errorf("expected comment votes 0 after toggle, got %d", updated.Votes)
 	}
 
 	// Test change from upvote to downvote
-	repo.ToggleVote(ctx, comment.ID.Hex(), userID, 1) // upvote first
+	if _, err := repo.ToggleVote(ctx, comment.ID.Hex(), userID, 1); err != nil {
+		t.Fatalf("ToggleVote upvote failed: %v", err)
+	}
 	newVote, err = repo.ToggleVote(ctx, comment.ID.Hex(), userID, -1)
 	if err != nil {
 		t.Fatalf("ToggleVote failed: %v", err)
@@ -299,7 +318,10 @@ func TestCampaignCommentRepository_ToggleVote(t *testing.T) {
 		t.Errorf("expected vote value -1, got %d", newVote)
 	}
 
-	updated, _ = repo.GetByID(ctx, comment.ID.Hex())
+	updated, err = repo.GetByID(ctx, comment.ID.Hex())
+	if err != nil {
+		t.Fatalf("GetByID failed: %v", err)
+	}
 	if updated.Votes != -1 {
 		t.Errorf("expected comment votes -1, got %d", updated.Votes)
 	}
@@ -307,8 +329,6 @@ func TestCampaignCommentRepository_ToggleVote(t *testing.T) {
 
 func TestCampaignCommentRepository_GetUserVote(t *testing.T) {
 	db := getTestDB(t)
-	defer db.Disconnect()
-	cleanupComments(t, db)
 
 	repo := NewCampaignCommentRepository(db)
 	ctx := context.Background()
@@ -336,7 +356,9 @@ func TestCampaignCommentRepository_GetUserVote(t *testing.T) {
 	}
 
 	// Add vote
-	repo.ToggleVote(ctx, comment.ID.Hex(), userID, 1)
+	if _, err := repo.ToggleVote(ctx, comment.ID.Hex(), userID, 1); err != nil {
+		t.Fatalf("ToggleVote failed: %v", err)
+	}
 
 	vote, err = repo.GetUserVote(ctx, comment.ID.Hex(), userID)
 	if err != nil {
@@ -349,8 +371,6 @@ func TestCampaignCommentRepository_GetUserVote(t *testing.T) {
 
 func TestCampaignCommentRepository_GetBatchUserVotes(t *testing.T) {
 	db := getTestDB(t)
-	defer db.Disconnect()
-	cleanupComments(t, db)
 
 	repo := NewCampaignCommentRepository(db)
 	ctx := context.Background()
@@ -375,8 +395,12 @@ func TestCampaignCommentRepository_GetBatchUserVotes(t *testing.T) {
 	}
 
 	// Vote on first and third comments
-	repo.ToggleVote(ctx, commentIDs[0], userID, 1)
-	repo.ToggleVote(ctx, commentIDs[2], userID, -1)
+	if _, err := repo.ToggleVote(ctx, commentIDs[0], userID, 1); err != nil {
+		t.Fatalf("ToggleVote failed: %v", err)
+	}
+	if _, err := repo.ToggleVote(ctx, commentIDs[2], userID, -1); err != nil {
+		t.Fatalf("ToggleVote failed: %v", err)
+	}
 
 	// Get batch votes
 	votes, err := repo.GetBatchUserVotes(ctx, commentIDs, userID)
@@ -397,8 +421,6 @@ func TestCampaignCommentRepository_GetBatchUserVotes(t *testing.T) {
 
 func TestCampaignCommentRepository_CountByCampaign(t *testing.T) {
 	db := getTestDB(t)
-	defer db.Disconnect()
-	cleanupComments(t, db)
 
 	repo := NewCampaignCommentRepository(db)
 	ctx := context.Background()
@@ -431,8 +453,6 @@ func TestCampaignCommentRepository_CountByCampaign(t *testing.T) {
 
 func TestCampaignCommentRepository_DeleteRemovesVotes(t *testing.T) {
 	db := getTestDB(t)
-	defer db.Disconnect()
-	cleanupComments(t, db)
 
 	repo := NewCampaignCommentRepository(db)
 	ctx := context.Background()
@@ -451,8 +471,12 @@ func TestCampaignCommentRepository_DeleteRemovesVotes(t *testing.T) {
 	// Add some votes
 	user1 := bson.NewObjectID().Hex()
 	user2 := bson.NewObjectID().Hex()
-	repo.ToggleVote(ctx, comment.ID.Hex(), user1, 1)
-	repo.ToggleVote(ctx, comment.ID.Hex(), user2, -1)
+	if _, err := repo.ToggleVote(ctx, comment.ID.Hex(), user1, 1); err != nil {
+		t.Fatalf("ToggleVote user1 failed: %v", err)
+	}
+	if _, err := repo.ToggleVote(ctx, comment.ID.Hex(), user2, -1); err != nil {
+		t.Fatalf("ToggleVote user2 failed: %v", err)
+	}
 
 	// Delete the comment
 	if err := repo.Delete(ctx, comment.ID.Hex()); err != nil {
@@ -460,8 +484,14 @@ func TestCampaignCommentRepository_DeleteRemovesVotes(t *testing.T) {
 	}
 
 	// Verify votes are also deleted
-	vote1, _ := repo.GetUserVote(ctx, comment.ID.Hex(), user1)
-	vote2, _ := repo.GetUserVote(ctx, comment.ID.Hex(), user2)
+	vote1, err := repo.GetUserVote(ctx, comment.ID.Hex(), user1)
+	if err != nil {
+		t.Fatalf("GetUserVote user1 failed: %v", err)
+	}
+	vote2, err := repo.GetUserVote(ctx, comment.ID.Hex(), user2)
+	if err != nil {
+		t.Fatalf("GetUserVote user2 failed: %v", err)
+	}
 
 	if vote1 != 0 || vote2 != 0 {
 		t.Errorf("expected votes to be removed after comment deletion")

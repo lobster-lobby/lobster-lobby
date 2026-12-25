@@ -39,8 +39,8 @@ func TestEndorsementThresholdFilter(t *testing.T) {
 	userID := bson.NewObjectID()
 
 	filter := bson.M{
-		"policyId":          policyID,
-		"endorsers.userId":  bson.M{"$ne": userID},
+		"policyId":         policyID,
+		"endorsers.userId": bson.M{"$ne": userID},
 	}
 
 	if filter["policyId"] != policyID {
