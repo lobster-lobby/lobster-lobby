@@ -72,10 +72,12 @@ func (r *CommentRepository) Create(ctx context.Context, comment *models.Comment)
 
 	// Increment parent's reply count
 	if comment.ParentID != nil {
-		_, _ = r.comments.UpdateOne(ctx,
+		if _, err := r.comments.UpdateOne(ctx,
 			bson.M{"_id": *comment.ParentID},
 			bson.M{"$inc": bson.M{"replyCount": 1}},
-		)
+		); err != nil {
+			return nil, err
+		}
 	}
 
 	return comment, nil
@@ -109,7 +111,7 @@ func (r *CommentRepository) FindByPolicy(ctx context.Context, policyID bson.Obje
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var comments []models.Comment
 	if err := cursor.All(ctx, &comments); err != nil {
@@ -145,7 +147,7 @@ func (r *CommentRepository) FindReplies(ctx context.Context, parentID bson.Objec
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var comments []models.Comment
 	if err := cursor.All(ctx, &comments); err != nil {
@@ -192,11 +194,13 @@ func (r *CommentRepository) React(ctx context.Context, userID, commentID bson.Ob
 
 	if value == 0 {
 		// Remove reaction
-		_, _ = r.reactions.DeleteOne(ctx, bson.M{
+		if _, err = r.reactions.DeleteOne(ctx, bson.M{
 			"userId":     userID,
 			"entityId":   commentID,
 			"entityType": "comment",
-		})
+		}); err != nil {
+			return err
+		}
 	} else {
 		// Upsert reaction
 		_, err = r.reactions.UpdateOne(ctx,
@@ -245,10 +249,12 @@ func (r *CommentRepository) React(ctx context.Context, userID, commentID bson.Ob
 	if err := r.comments.FindOne(ctx, bson.M{"_id": commentID}).Decode(&comment); err == nil {
 		score := comment.Upvotes - comment.Downvotes
 		wilson := WilsonScore(comment.Upvotes, comment.Downvotes, comment.CreatedAt)
-		_, _ = r.comments.UpdateOne(ctx,
+		if _, err = r.comments.UpdateOne(ctx,
 			bson.M{"_id": commentID},
 			bson.M{"$set": bson.M{"score": score, "wilsonScore": wilson}},
-		)
+		); err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -317,7 +323,7 @@ func (r *CommentRepository) countPositions(ctx context.Context, policyID bson.Ob
 	if err != nil {
 		return positions
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	for cursor.Next(ctx) {
 		var result struct {
@@ -395,7 +401,7 @@ func (r *CommentRepository) FindByPolicyControversial(ctx context.Context, polic
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var comments []models.Comment
 	if err := cursor.All(ctx, &comments); err != nil {

@@ -7,7 +7,7 @@ import ArgumentComposer from '../components/debates/ArgumentComposer'
 import SortControls from '../components/debates/SortControls'
 import type { Debate, Argument, DebateSortOption } from '../types/debates'
 import { getAccessToken } from '../hooks/useAuth'
-import { relativeTime } from '../utils/time'
+import { relativeTime } from '../formatting/dates'
 import styles from './DebateDetail.module.css'
 
 export default function DebateDetail() {

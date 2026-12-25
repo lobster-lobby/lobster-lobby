@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -45,7 +44,7 @@ func (h *DebatesHandler) CreateDebate(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -55,26 +54,26 @@ func (h *DebatesHandler) CreateDebate(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Title == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
+		respondError(c, http.StatusBadRequest, "title is required")
 		return
 	}
 	if len(req.Title) > 200 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title exceeds maximum length of 200 characters"})
+		respondError(c, http.StatusBadRequest, "title exceeds maximum length of 200 characters")
 		return
 	}
 	if len(req.Description) > 5000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "description exceeds maximum length of 5000 characters"})
+		respondError(c, http.StatusBadRequest, "description exceeds maximum length of 5000 characters")
 		return
 	}
 
 	slug := slugify(req.Title)
 	if slug == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title must contain alphanumeric characters"})
+		respondError(c, http.StatusBadRequest, "title must contain alphanumeric characters")
 		return
 	}
 
@@ -87,8 +86,8 @@ func (h *DebatesHandler) CreateDebate(c *gin.Context) {
 
 	created, err := h.debates.CreateDebate(c, debate)
 	if err != nil {
-		h.logger.Error("failed to create debate", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create debate"})
+		reqLog(c, h.logger).Error("failed to create debate", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create debate")
 		return
 	}
 
@@ -96,13 +95,13 @@ func (h *DebatesHandler) CreateDebate(c *gin.Context) {
 }
 
 func (h *DebatesHandler) ListDebates(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	debates, total, err := h.debates.ListDebates(c, page, perPage)
 	if err != nil {
-		h.logger.Error("failed to list debates", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list debates"})
+		reqLog(c, h.logger).Error("failed to list debates", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list debates")
 		return
 	}
 
@@ -120,13 +119,13 @@ func (h *DebatesHandler) ListDebates(c *gin.Context) {
 func (h *DebatesHandler) GetDebate(c *gin.Context) {
 	slug := c.Param("slug")
 	if slug == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "slug is required"})
+		respondError(c, http.StatusBadRequest, "slug is required")
 		return
 	}
 
 	debate, err := h.debates.GetDebateBySlug(c, slug)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "debate not found"})
+		respondError(c, http.StatusNotFound, "debate not found")
 		return
 	}
 
@@ -135,8 +134,8 @@ func (h *DebatesHandler) GetDebate(c *gin.Context) {
 		sort = "top"
 	}
 
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
-	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	limit := parseQueryInt(c, "limit", 50)
+	offset := parseQueryInt(c, "offset", 0)
 
 	var arguments []models.ArgumentResponse
 	if sort == "controversial" {
@@ -145,8 +144,8 @@ func (h *DebatesHandler) GetDebate(c *gin.Context) {
 		arguments, err = h.debates.ListArguments(c, debate.ID, sort, limit, offset)
 	}
 	if err != nil {
-		h.logger.Error("failed to list arguments", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list arguments"})
+		reqLog(c, h.logger).Error("failed to list arguments", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list arguments")
 		return
 	}
 
@@ -173,26 +172,26 @@ func (h *DebatesHandler) CreateArgument(c *gin.Context) {
 	slug := c.Param("slug")
 	debate, err := h.debates.GetDebateBySlug(c, slug)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "debate not found"})
+		respondError(c, http.StatusNotFound, "debate not found")
 		return
 	}
 
 	if debate.Status != "open" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "debate is closed"})
+		respondError(c, http.StatusBadRequest, "debate is closed")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	// Check if user is banned
 	user, err := h.users.FindByID(c, userID)
 	if err == nil && user != nil && user.Banned {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Banned users cannot post"})
+		respondError(c, http.StatusForbidden, "Banned users cannot post")
 		return
 	}
 
@@ -207,22 +206,22 @@ func (h *DebatesHandler) CreateArgument(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Side != "pro" && req.Side != "con" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "side must be one of: pro, con"})
+		respondError(c, http.StatusBadRequest, "side must be one of: pro, con")
 		return
 	}
 
 	if req.Content == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "content is required"})
+		respondError(c, http.StatusBadRequest, "content is required")
 		return
 	}
 
 	if len(req.Content) > 10000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "content exceeds maximum length of 10000 characters"})
+		respondError(c, http.StatusBadRequest, "content exceeds maximum length of 10000 characters")
 		return
 	}
 
@@ -236,15 +235,16 @@ func (h *DebatesHandler) CreateArgument(c *gin.Context) {
 
 	created, err := h.debates.CreateArgument(c, arg)
 	if err != nil {
-		h.logger.Error("failed to create argument", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create argument"})
+		reqLog(c, h.logger).Error("failed to create argument", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create argument")
 		return
 	}
 
 	// Award reputation points
+	log := reqLog(c, h.logger)
 	go func() {
 		if err := h.reputationSvc.AwardPoints(context.Background(), userID, models.ActionCommentPosted, created.ID.Hex(), "argument"); err != nil {
-			h.logger.Warn("failed to award reputation points", zap.Error(err))
+			log.Warn("failed to award reputation points", zap.Error(err))
 		}
 	}()
 
@@ -255,36 +255,36 @@ func (h *DebatesHandler) VoteOnArgument(c *gin.Context) {
 	slug := c.Param("slug")
 	debate, err := h.debates.GetDebateBySlug(c, slug)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "debate not found"})
+		respondError(c, http.StatusNotFound, "debate not found")
 		return
 	}
 
 	argIDStr := c.Param("id")
 	argID, err := bson.ObjectIDFromHex(argIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid argument id"})
+		respondError(c, http.StatusBadRequest, "invalid argument id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	// Look up argument to validate it belongs to this debate and prevent self-voting.
 	argument, err := h.debates.GetArgumentByID(c, argID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "argument not found"})
+		respondError(c, http.StatusNotFound, "argument not found")
 		return
 	}
 	if argument.DebateID != debate.ID {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "argument does not belong to this debate"})
+		respondError(c, http.StatusBadRequest, "argument does not belong to this debate")
 		return
 	}
 	if userID == argument.AuthorID {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "cannot vote on your own argument"})
+		respondError(c, http.StatusBadRequest, "cannot vote on your own argument")
 		return
 	}
 
@@ -293,25 +293,26 @@ func (h *DebatesHandler) VoteOnArgument(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Value != 1 && req.Value != -1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "value must be 1 or -1"})
+		respondError(c, http.StatusBadRequest, "value must be 1 or -1")
 		return
 	}
 
 	newValue, err := h.debates.ToggleVote(c, userID, argID, debate.ID, req.Value)
 	if err != nil {
-		h.logger.Error("failed to vote on argument", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record vote"})
+		reqLog(c, h.logger).Error("failed to vote on argument", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to record vote")
 		return
 	}
 
 	// Award reputation to the argument author.
 	// Use newValue (the resolved toggle result) — skip if vote was removed (0).
 	if newValue != 0 {
+		log := reqLog(c, h.logger)
 		authorID := argument.AuthorID
 		go func() {
 			action := models.ActionUpvoteReceived
@@ -319,7 +320,7 @@ func (h *DebatesHandler) VoteOnArgument(c *gin.Context) {
 				action = models.ActionDownvoteReceived
 			}
 			if err := h.reputationSvc.AwardPoints(context.Background(), authorID, action, argID.Hex(), "argument"); err != nil {
-				h.logger.Warn("failed to award vote reputation", zap.Error(err))
+				log.Warn("failed to award vote reputation", zap.Error(err))
 			}
 		}()
 	}
@@ -331,31 +332,31 @@ func (h *DebatesHandler) FlagArgument(c *gin.Context) {
 	slug := c.Param("slug")
 	debate, err := h.debates.GetDebateBySlug(c, slug)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "debate not found"})
+		respondError(c, http.StatusNotFound, "debate not found")
 		return
 	}
 
 	argIDStr := c.Param("id")
 	argID, err := bson.ObjectIDFromHex(argIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid argument id"})
+		respondError(c, http.StatusBadRequest, "invalid argument id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	argument, err := h.debates.GetArgumentByID(c, argID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "argument not found"})
+		respondError(c, http.StatusNotFound, "argument not found")
 		return
 	}
 	if argument.DebateID != debate.ID {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "argument does not belong to this debate"})
+		respondError(c, http.StatusBadRequest, "argument does not belong to this debate")
 		return
 	}
 
@@ -363,13 +364,13 @@ func (h *DebatesHandler) FlagArgument(c *gin.Context) {
 		Reason string `json:"reason"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	validReasons := map[string]bool{"spam": true, "harassment": true, "misinformation": true, "off-topic": true}
 	if !validReasons[req.Reason] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "reason must be one of: spam, harassment, misinformation, off-topic"})
+		respondError(c, http.StatusBadRequest, "reason must be one of: spam, harassment, misinformation, off-topic")
 		return
 	}
 
@@ -382,18 +383,22 @@ func (h *DebatesHandler) FlagArgument(c *gin.Context) {
 
 	if err := h.debates.CreateFlag(c, flag); err != nil {
 		if mongo.IsDuplicateKeyError(err) {
-			c.JSON(http.StatusConflict, gin.H{"error": "you have already flagged this argument"})
+			respondError(c, http.StatusConflict, "you have already flagged this argument")
 			return
 		}
-		h.logger.Error("failed to create flag", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create flag"})
+		reqLog(c, h.logger).Error("failed to create flag", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create flag")
 		return
 	}
 
 	// Check flag count and auto-flag at threshold
 	count, err := h.debates.GetFlagCount(c, argID)
-	if err == nil && count >= 3 {
-		_ = h.debates.UpdateArgumentFlagged(c, argID, true, int(count))
+	if err != nil {
+		reqLog(c, h.logger).Warn("failed to count flags for argument", zap.String("argumentId", argID.Hex()), zap.Error(err))
+	} else if count >= 3 {
+		if flagErr := h.debates.UpdateArgumentFlagged(c, argID, true, int(count)); flagErr != nil {
+			reqLog(c, h.logger).Warn("failed to auto-flag argument at threshold", zap.String("argumentId", argID.Hex()), zap.Error(flagErr))
+		}
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"flag": flag})

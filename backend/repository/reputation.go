@@ -54,7 +54,7 @@ func (r *ReputationRepository) SumByUser(ctx context.Context, userID bson.Object
 	if err != nil {
 		return 0, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var results []struct {
 		Total int `bson:"total"`
@@ -94,7 +94,7 @@ func (r *ReputationRepository) ListByUser(ctx context.Context, userID bson.Objec
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var events []models.ReputationEvent
 	if err := cursor.All(ctx, &events); err != nil {

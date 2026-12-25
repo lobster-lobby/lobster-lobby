@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -31,14 +30,14 @@ func (h *DebateHandler) CreateComment(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -54,22 +53,22 @@ func (h *DebateHandler) CreateComment(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Position != "support" && req.Position != "oppose" && req.Position != "neutral" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "position must be one of: support, oppose, neutral"})
+		respondError(c, http.StatusBadRequest, "position must be one of: support, oppose, neutral")
 		return
 	}
 
 	if req.Content == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "content is required"})
+		respondError(c, http.StatusBadRequest, "content is required")
 		return
 	}
 
 	if len(req.Content) > 10000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "content exceeds maximum length of 10000 characters"})
+		respondError(c, http.StatusBadRequest, "content exceeds maximum length of 10000 characters")
 		return
 	}
 
@@ -84,7 +83,7 @@ func (h *DebateHandler) CreateComment(c *gin.Context) {
 	if req.ParentID != "" {
 		parentID, err := bson.ObjectIDFromHex(req.ParentID)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid parent id"})
+			respondError(c, http.StatusBadRequest, "invalid parent id")
 			return
 		}
 		comment.ParentID = &parentID
@@ -92,29 +91,30 @@ func (h *DebateHandler) CreateComment(c *gin.Context) {
 
 	created, err := h.comments.Create(c, comment)
 	if err != nil {
-		h.logger.Error("failed to create comment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create comment"})
+		reqLog(c, h.logger).Error("failed to create comment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create comment")
 		return
 	}
 
+	log := reqLog(c, h.logger)
 	// Auto-set user's stance
 	go func() {
 		if err := h.comments.SetStance(context.Background(), userID, policyID, req.Position); err != nil {
-			h.logger.Warn("failed to set stance", zap.Error(err))
+			log.Warn("failed to set stance", zap.Error(err))
 		}
 	}()
 
 	// Award reputation points
 	go func() {
 		if err := h.reputationSvc.AwardPoints(context.Background(), userID, models.ActionCommentPosted, created.ID.Hex(), "comment"); err != nil {
-			h.logger.Error("failed to award reputation points", zap.Error(err))
+			log.Error("failed to award reputation points", zap.Error(err))
 		}
 	}()
 
 	// Increment debate engagement count
 	go func() {
 		if err := h.policies.IncrementEngagement(context.Background(), policyID, "engagement.debateCount"); err != nil {
-			h.logger.Warn("failed to increment debate count", zap.Error(err))
+			log.Warn("failed to increment debate count", zap.Error(err))
 		}
 	}()
 
@@ -125,14 +125,14 @@ func (h *DebateHandler) ListComments(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	sort := c.DefaultQuery("sort", "best")
 	position := c.DefaultQuery("position", "all")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	var (
 		comments  []models.CommentResponse
@@ -146,8 +146,8 @@ func (h *DebateHandler) ListComments(c *gin.Context) {
 		comments, total, positions, err = h.comments.FindByPolicy(c, policyID, sort, position, page, perPage)
 	}
 	if err != nil {
-		h.logger.Error("failed to list comments", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list comments"})
+		reqLog(c, h.logger).Error("failed to list comments", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list comments")
 		return
 	}
 
@@ -176,14 +176,14 @@ func (h *DebateHandler) GetReplies(c *gin.Context) {
 	commentIDStr := c.Param("commentId")
 	commentID, err := bson.ObjectIDFromHex(commentIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid comment id"})
+		respondError(c, http.StatusBadRequest, "invalid comment id")
 		return
 	}
 
 	replies, err := h.comments.FindReplies(c, commentID)
 	if err != nil {
-		h.logger.Error("failed to get replies", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get replies"})
+		reqLog(c, h.logger).Error("failed to get replies", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get replies")
 		return
 	}
 
@@ -207,14 +207,14 @@ func (h *DebateHandler) EditComment(c *gin.Context) {
 	commentIDStr := c.Param("commentId")
 	commentID, err := bson.ObjectIDFromHex(commentIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid comment id"})
+		respondError(c, http.StatusBadRequest, "invalid comment id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -223,27 +223,27 @@ func (h *DebateHandler) EditComment(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Content == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "content is required"})
+		respondError(c, http.StatusBadRequest, "content is required")
 		return
 	}
 
 	if len(req.Content) > 10000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "content exceeds maximum length of 10000 characters"})
+		respondError(c, http.StatusBadRequest, "content exceeds maximum length of 10000 characters")
 		return
 	}
 
 	if err := h.comments.Update(c, commentID, userID, req.Content); err != nil {
 		if err == mongo.ErrNoDocuments {
-			c.JSON(http.StatusForbidden, gin.H{"error": "you can only edit your own comments"})
+			respondError(c, http.StatusForbidden, "you can only edit your own comments")
 			return
 		}
-		h.logger.Error("failed to edit comment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to edit comment"})
+		reqLog(c, h.logger).Error("failed to edit comment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to edit comment")
 		return
 	}
 
@@ -254,14 +254,14 @@ func (h *DebateHandler) ReactToComment(c *gin.Context) {
 	commentIDStr := c.Param("commentId")
 	commentID, err := bson.ObjectIDFromHex(commentIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid comment id"})
+		respondError(c, http.StatusBadRequest, "invalid comment id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -270,23 +270,24 @@ func (h *DebateHandler) ReactToComment(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Value != 1 && req.Value != -1 && req.Value != 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "value must be 1, -1, or 0"})
+		respondError(c, http.StatusBadRequest, "value must be 1, -1, or 0")
 		return
 	}
 
 	if err := h.comments.React(c, userID, commentID, req.Value); err != nil {
-		h.logger.Error("failed to react to comment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to react to comment"})
+		reqLog(c, h.logger).Error("failed to react to comment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to react to comment")
 		return
 	}
 
 	// Award reputation to the comment author
 	if req.Value != 0 {
+		log := reqLog(c, h.logger)
 		go func() {
 			comment, err := h.comments.FindByID(context.Background(), commentID)
 			if err != nil || comment == nil {
@@ -297,7 +298,7 @@ func (h *DebateHandler) ReactToComment(c *gin.Context) {
 				action = models.ActionDownvoteReceived
 			}
 			if err := h.reputationSvc.AwardPoints(context.Background(), comment.AuthorID, action, commentID.Hex(), "comment"); err != nil {
-				h.logger.Warn("failed to award reaction reputation", zap.Error(err))
+				log.Warn("failed to award reaction reputation", zap.Error(err))
 			}
 		}()
 	}
@@ -309,14 +310,14 @@ func (h *DebateHandler) SetStance(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -325,18 +326,18 @@ func (h *DebateHandler) SetStance(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Position != "support" && req.Position != "oppose" && req.Position != "neutral" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "position must be one of: support, oppose, neutral"})
+		respondError(c, http.StatusBadRequest, "position must be one of: support, oppose, neutral")
 		return
 	}
 
 	if err := h.comments.SetStance(c, userID, policyID, req.Position); err != nil {
-		h.logger.Error("failed to set stance", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to set stance"})
+		reqLog(c, h.logger).Error("failed to set stance", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to set stance")
 		return
 	}
 
@@ -347,7 +348,7 @@ func (h *DebateHandler) GetStance(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
@@ -365,8 +366,8 @@ func (h *DebateHandler) GetStance(c *gin.Context) {
 
 	stance, err := h.comments.GetStance(c, userID, policyID)
 	if err != nil {
-		h.logger.Error("failed to get stance", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get stance"})
+		reqLog(c, h.logger).Error("failed to get stance", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get stance")
 		return
 	}
 

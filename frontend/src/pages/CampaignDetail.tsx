@@ -1,7 +1,7 @@
 import { useState, useEffect, Suspense, lazy } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { Card, Badge, Button, Spinner, Skeleton, TabNav } from '../components/ui'
-import { relativeTime } from '../utils/time'
+import { relativeTime, formatDate } from '../formatting/dates'
 import styles from './CampaignDetail.module.css'
 
 const AssetsTab = lazy(() => import('../components/assets/AssetsTab'))
@@ -41,14 +41,6 @@ interface Campaign {
   trendingScore: number
   createdAt: string
   updatedAt: string
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-US', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  })
 }
 
 const STATUS_CONFIG: Record<string, { label: string; variant: 'success' | 'neutral' | 'default' }> = {

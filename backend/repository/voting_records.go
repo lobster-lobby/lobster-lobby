@@ -73,7 +73,7 @@ func (r *VotingRecordRepository) FindByRepresentative(ctx context.Context, repID
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var records []models.VotingRecord
 	if err := cursor.All(ctx, &records); err != nil {
@@ -109,7 +109,7 @@ func (r *VotingRecordRepository) FindByPolicy(ctx context.Context, policyID bson
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var records []models.VotingRecord
 	if err := cursor.All(ctx, &records); err != nil {
@@ -138,7 +138,7 @@ func (r *VotingRecordRepository) votingSummaryByFilter(ctx context.Context, filt
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var results []struct {
 		TotalVotes   int `bson:"totalVotes"`

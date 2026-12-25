@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.uber.org/zap"
 
 	"github.com/lobster-lobby/lobster-lobby/models"
 	"github.com/lobster-lobby/lobster-lobby/services"
@@ -35,7 +36,7 @@ func RequireAuth(jwtSvc *services.JWTService, apiKeyRepo APIKeyStore, apiKeySvc 
 
 		claims, err := extractClaims(c, jwtSvc)
 		if err != nil || claims == nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			AbortWithError(c, http.StatusUnauthorized, "unauthorized")
 			return
 		}
 		c.Set(ContextUserID, claims.Subject)
@@ -52,8 +53,7 @@ func OptionalAuth(jwtSvc *services.JWTService, apiKeyRepo APIKeyStore, apiKeySvc
 			return
 		}
 
-		claims, _ := extractClaims(c, jwtSvc)
-		if claims != nil {
+		if claims, err := extractClaims(c, jwtSvc); err == nil && claims != nil {
 			c.Set(ContextUserID, claims.Subject)
 			c.Set(ContextUserType, claims.Type)
 			c.Set(ContextAuthMethod, "jwt")
@@ -105,7 +105,9 @@ func tryAPIKeyAuth(c *gin.Context, apiKeyRepo APIKeyStore, apiKeySvc *services.A
 	if key.LastUsedAt == nil || time.Since(*key.LastUsedAt) > lastUsedDebounce {
 		keyID := key.ID
 		go func() {
-			_ = apiKeyRepo.UpdateLastUsed(context.Background(), keyID)
+			if err := apiKeyRepo.UpdateLastUsed(context.Background(), keyID); err != nil {
+				zap.L().Warn("failed to update API key lastUsedAt", zap.Error(err))
+			}
 		}()
 	}
 

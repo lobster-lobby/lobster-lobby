@@ -27,12 +27,14 @@ export default function DraftTab({ policyId }: DraftTabProps) {
   const { isAuthenticated } = useAuth()
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [sort, setSort] = useState('endorsements')
   const [categoryFilter, setCategoryFilter] = useState<DraftCategory | 'all'>('all')
   const [showForm, setShowForm] = useState(false)
 
   const fetchDrafts = useCallback(async () => {
     setLoading(true)
+    setError(null)
     try {
       const token = getAccessToken()
       const headers: HeadersInit = {}
@@ -40,11 +42,14 @@ export default function DraftTab({ policyId }: DraftTabProps) {
       const params = new URLSearchParams({ sort })
       if (categoryFilter !== 'all') params.set('category', categoryFilter)
       const res = await fetch(`/api/policies/${policyId}/drafts?${params.toString()}`, { headers })
-      if (!res.ok) throw new Error('Failed to fetch drafts')
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null)
+        throw new Error(errBody?.error || 'Failed to load drafts')
+      }
       const data = await res.json()
       setDrafts(Array.isArray(data) ? data : data.drafts ?? [])
-    } catch {
-      // silently fail
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load drafts')
     } finally {
       setLoading(false)
     }
@@ -104,6 +109,11 @@ export default function DraftTab({ policyId }: DraftTabProps) {
 
       {loading ? (
         <div className={styles.loading}><Spinner size="lg" /></div>
+      ) : error ? (
+        <div className={styles.errorState} role="alert">
+          <p className={styles.errorMessage}>{error}</p>
+          <Button size="sm" variant="secondary" onClick={fetchDrafts}>Try again</Button>
+        </div>
       ) : drafts.length === 0 ? (
         <EmptyState
           heading="No drafts yet"

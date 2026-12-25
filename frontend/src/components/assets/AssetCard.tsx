@@ -5,6 +5,7 @@ import { VoteButtons, UserBadge, Badge, Button, Toast } from '../ui'
 import type { CampaignAsset } from '../../types/asset'
 import { ASSET_TYPE_LABELS, isTextBasedAsset } from '../../types/asset'
 import { getAccessToken } from '../../contexts/authTokenStore'
+import { relativeTime } from '../../formatting/dates'
 import styles from './AssetCard.module.css'
 
 interface AssetCardProps {
@@ -13,27 +14,6 @@ interface AssetCardProps {
   onVote: (assetId: string, value: number) => void
   onShare: (assetId: string, platform: string) => void
   onDownload: (assetId: string) => void
-}
-
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr)
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffSec = Math.floor(diffMs / 1000)
-  const diffMin = Math.floor(diffSec / 60)
-  const diffHour = Math.floor(diffMin / 60)
-  const diffDay = Math.floor(diffHour / 24)
-
-  if (diffDay > 30) {
-    return date.toLocaleDateString()
-  } else if (diffDay > 0) {
-    return `${diffDay}d ago`
-  } else if (diffHour > 0) {
-    return `${diffHour}h ago`
-  } else if (diffMin > 0) {
-    return `${diffMin}m ago`
-  }
-  return 'just now'
 }
 
 function formatFileSize(bytes: number): string {
@@ -153,7 +133,7 @@ export function AssetCard({ asset, userVote = 0, onVote, onShare, onDownload }: 
         <div className={styles.meta}>
           <UserBadge username={asset.createdByUsername} type="human" />
           <span className={styles.metaDivider}>|</span>
-          <span>{formatRelativeTime(asset.createdAt)}</span>
+          <span>{relativeTime(asset.createdAt)}</span>
           {asset.fileSize && (
             <>
               <span className={styles.metaDivider}>|</span>

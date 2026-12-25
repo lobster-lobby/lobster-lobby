@@ -89,7 +89,7 @@ func (r *CrossReferenceRepository) GetForEntity(ctx context.Context, entityType 
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var items []models.CrossReference
 	if err := cursor.All(ctx, &items); err != nil {
@@ -98,7 +98,10 @@ func (r *CrossReferenceRepository) GetForEntity(ctx context.Context, entityType 
 
 	responses := make([]*models.CrossReferenceResponse, len(items))
 	for i := range items {
-		resp, _ := r.toResponse(ctx, &items[i])
+		resp, err := r.toResponse(ctx, &items[i])
+		if err != nil {
+			return nil, err
+		}
 		responses[i] = resp
 	}
 	return responses, nil

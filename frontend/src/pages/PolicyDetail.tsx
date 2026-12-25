@@ -4,7 +4,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { TabNav, Button, Badge, UserBadge, Toast, Spinner, Card, Skeleton } from '../components/ui'
 import type { Policy } from '../components/PolicyCard'
 import { useAuth, getAccessToken } from '../hooks/useAuth'
-import { relativeTime } from '../utils/time'
+import { relativeTime, formatDate } from '../formatting/dates'
 import styles from './PolicyDetail.module.css'
 
 const TYPE_CONFIG = {
@@ -29,14 +29,6 @@ const RepresentativesTab = lazy(() => import('../components/tabs/Representatives
 const PollsTab = lazy(() => import('../components/tabs/PollsTab'))
 const CampaignsTab = lazy(() => import('../components/tabs/CampaignsTab'))
 const DraftTab = lazy(() => import('../components/tabs/DraftTab'))
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-US', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  })
-}
 
 export default function PolicyDetail() {
   const { slug } = useParams<{ slug: string }>()

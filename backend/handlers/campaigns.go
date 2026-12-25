@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -57,56 +56,56 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	userIDStr, exists := c.Get(middleware.ContextUserID)
 	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+		respondError(c, http.StatusUnauthorized, "authentication required")
 		return
 	}
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	// Check reputation >= 50
 	user, err := h.users.FindByID(c, userID)
 	if err != nil {
-		h.logger.Error("failed to find user", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify user"})
+		reqLog(c, h.logger).Error("failed to find user", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to verify user")
 		return
 	}
 	if user == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+		respondError(c, http.StatusUnauthorized, "user not found")
 		return
 	}
 	if user.Reputation.Score < 50 {
-		c.JSON(http.StatusForbidden, gin.H{"error": "reputation must be at least 50 to create campaigns"})
+		respondError(c, http.StatusForbidden, "reputation must be at least 50 to create campaigns")
 		return
 	}
 
 	// Validate policyID exists and is active
 	policyID, err := bson.ObjectIDFromHex(req.PolicyID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to find policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify policy"})
+		reqLog(c, h.logger).Error("failed to find policy", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to verify policy")
 		return
 	}
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 	if policy.Status != models.PolicyStatusReadyForCampaign {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "policy must be ready_for_campaign to create a campaign"})
+		respondError(c, http.StatusBadRequest, "policy must be ready_for_campaign to create a campaign")
 		return
 	}
 
@@ -122,18 +121,19 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 	}
 
 	if err := campaign.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if err := h.campaigns.Create(c, campaign); err != nil {
-		h.logger.Error("failed to create campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create campaign"})
+		reqLog(c, h.logger).Error("failed to create campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create campaign")
 		return
 	}
 
 	// Create "created" event
 	if h.events != nil {
+		log := reqLog(c, h.logger)
 		go func() {
 			event := &models.CampaignEvent{
 				CampaignID:  campaign.ID,
@@ -145,7 +145,7 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 				},
 			}
 			if err := h.events.Create(context.Background(), event); err != nil {
-				h.logger.Warn("failed to create campaign_created event", zap.Error(err))
+				log.Warn("failed to create campaign_created event", zap.Error(err))
 			}
 		}()
 	}
@@ -154,8 +154,8 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 }
 
 func (h *CampaignHandler) List(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	opts := repository.CampaignListOpts{
 		Page:     page,
@@ -168,8 +168,8 @@ func (h *CampaignHandler) List(c *gin.Context) {
 
 	campaigns, total, err := h.campaigns.List(c, opts)
 	if err != nil {
-		h.logger.Error("failed to list campaigns", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list campaigns"})
+		reqLog(c, h.logger).Error("failed to list campaigns", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list campaigns")
 		return
 	}
 
@@ -195,13 +195,13 @@ func (h *CampaignHandler) Get(c *gin.Context) {
 	}
 
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
@@ -213,37 +213,29 @@ func (h *CampaignHandler) Update(c *gin.Context) {
 
 	userIDStr, exists := c.Get(middleware.ContextUserID)
 	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+		respondError(c, http.StatusUnauthorized, "authentication required")
 		return
 	}
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	campaign, err := h.campaigns.GetByID(c, idStr)
 	if err != nil {
-		h.logger.Error("failed to find campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find campaign"})
+		reqLog(c, h.logger).Error("failed to find campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to find campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	// Check authorization: must be creator or moderator
-	isCreator := campaign.CreatedBy == userID
-
-	isModerator := false
-	user, err := h.users.FindByID(c, userID)
-	if err == nil && user != nil {
-		isModerator = user.Role == "moderator" || user.Role == "admin"
-	}
-
-	if !isCreator && !isModerator {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you can only edit your own campaigns"})
+	if campaign.CreatedBy != userID && !isModeratorOrAdmin(c, h.users, userID) {
+		respondError(c, http.StatusForbidden, "you can only edit your own campaigns")
 		return
 	}
 
@@ -257,7 +249,7 @@ func (h *CampaignHandler) Update(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -265,7 +257,7 @@ func (h *CampaignHandler) Update(c *gin.Context) {
 
 	if req.Title != nil {
 		if len(*req.Title) < 5 || len(*req.Title) > 200 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "title must be between 5 and 200 characters"})
+			respondError(c, http.StatusBadRequest, "title must be between 5 and 200 characters")
 			return
 		}
 		updates["title"] = *req.Title
@@ -273,7 +265,7 @@ func (h *CampaignHandler) Update(c *gin.Context) {
 
 	if req.Objective != nil {
 		if len(*req.Objective) < 10 || len(*req.Objective) > 500 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "objective must be between 10 and 500 characters"})
+			respondError(c, http.StatusBadRequest, "objective must be between 10 and 500 characters")
 			return
 		}
 		updates["objective"] = *req.Objective
@@ -281,7 +273,7 @@ func (h *CampaignHandler) Update(c *gin.Context) {
 
 	if req.Target != nil {
 		if len(*req.Target) < 5 || len(*req.Target) > 500 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "target must be between 5 and 500 characters"})
+			respondError(c, http.StatusBadRequest, "target must be between 5 and 500 characters")
 			return
 		}
 		updates["target"] = *req.Target
@@ -289,7 +281,7 @@ func (h *CampaignHandler) Update(c *gin.Context) {
 
 	if req.Description != nil {
 		if len(*req.Description) < 20 || len(*req.Description) > 5000 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "description must be between 20 and 5000 characters"})
+			respondError(c, http.StatusBadRequest, "description must be between 20 and 5000 characters")
 			return
 		}
 		updates["description"] = *req.Description
@@ -304,14 +296,14 @@ func (h *CampaignHandler) Update(c *gin.Context) {
 	}
 
 	if len(updates) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "no updates provided"})
+		respondError(c, http.StatusBadRequest, "no updates provided")
 		return
 	}
 
 	updatedCampaign, err := h.campaigns.Update(c, idStr, updates)
 	if err != nil {
-		h.logger.Error("failed to update campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update campaign"})
+		reqLog(c, h.logger).Error("failed to update campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to update campaign")
 		return
 	}
 
@@ -323,37 +315,29 @@ func (h *CampaignHandler) UpdateStatus(c *gin.Context) {
 
 	userIDStr, exists := c.Get(middleware.ContextUserID)
 	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+		respondError(c, http.StatusUnauthorized, "authentication required")
 		return
 	}
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	campaign, err := h.campaigns.GetByID(c, idStr)
 	if err != nil {
-		h.logger.Error("failed to find campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find campaign"})
+		reqLog(c, h.logger).Error("failed to find campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to find campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	// Check authorization: must be creator or moderator
-	isCreator := campaign.CreatedBy == userID
-
-	isModerator := false
-	user, err := h.users.FindByID(c, userID)
-	if err == nil && user != nil {
-		isModerator = user.Role == "moderator" || user.Role == "admin"
-	}
-
-	if !isCreator && !isModerator {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you can only edit your own campaigns"})
+	if campaign.CreatedBy != userID && !isModeratorOrAdmin(c, h.users, userID) {
+		respondError(c, http.StatusForbidden, "you can only edit your own campaigns")
 		return
 	}
 
@@ -362,27 +346,28 @@ func (h *CampaignHandler) UpdateStatus(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	status := models.CampaignStatus(req.Status)
 	if status != models.CampaignStatusActive && status != models.CampaignStatusPaused &&
 		status != models.CampaignStatusCompleted && status != models.CampaignStatusArchived {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "status must be one of: active, paused, completed, archived"})
+		respondError(c, http.StatusBadRequest, "status must be one of: active, paused, completed, archived")
 		return
 	}
 
 	oldStatus := campaign.Status
 
 	if err := h.campaigns.UpdateStatus(c, idStr, status); err != nil {
-		h.logger.Error("failed to update campaign status", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update campaign status"})
+		reqLog(c, h.logger).Error("failed to update campaign status", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to update campaign status")
 		return
 	}
 
 	// Create "status_change" event
 	if h.events != nil && oldStatus != status {
+		log := reqLog(c, h.logger)
 		go func() {
 			event := &models.CampaignEvent{
 				CampaignID:  campaign.ID,
@@ -395,15 +380,15 @@ func (h *CampaignHandler) UpdateStatus(c *gin.Context) {
 				},
 			}
 			if err := h.events.Create(context.Background(), event); err != nil {
-				h.logger.Warn("failed to create status_change event", zap.Error(err))
+				log.Warn("failed to create status_change event", zap.Error(err))
 			}
 		}()
 	}
 
 	updatedCampaign, err := h.campaigns.GetByID(c, idStr)
 	if err != nil {
-		h.logger.Error("failed to fetch updated campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch updated campaign"})
+		reqLog(c, h.logger).Error("failed to fetch updated campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to fetch updated campaign")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"campaign": updatedCampaign})
@@ -416,8 +401,8 @@ func (h *CampaignHandler) ListByPolicy(c *gin.Context) {
 
 	campaigns, err := h.campaigns.FindByPolicy(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to list campaigns by policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list campaigns"})
+		reqLog(c, h.logger).Error("failed to list campaigns by policy", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list campaigns")
 		return
 	}
 

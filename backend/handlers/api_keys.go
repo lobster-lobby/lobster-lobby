@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.uber.org/zap"
 
 	"github.com/lobster-lobby/lobster-lobby/middleware"
 	"github.com/lobster-lobby/lobster-lobby/models"
@@ -27,7 +28,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -37,18 +38,19 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		ExpiresIn   *int     `json:"expiresIn"` // days until expiration, optional
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Name == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "name is required"})
+		respondError(c, http.StatusBadRequest, "name is required")
 		return
 	}
 
 	fullKey, prefix, hash, err := h.apiKeySvc.GenerateKey()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate key"})
+		reqLog(c, zap.L()).Error("failed to generate API key", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to generate key")
 		return
 	}
 
@@ -70,7 +72,8 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 	}
 
 	if err := h.keys.Create(c, apiKey); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create API key"})
+		reqLog(c, zap.L()).Error("failed to create API key", safeLogError(err))
+		respondError(c, http.StatusInternalServerError, "failed to create API key")
 		return
 	}
 
@@ -87,13 +90,14 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	keys, err := h.keys.FindByUserID(c, userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list keys"})
+		reqLog(c, zap.L()).Error("failed to list API keys", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list keys")
 		return
 	}
 
@@ -108,22 +112,23 @@ func (h *APIKeyHandler) Delete(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	keyID, err := bson.ObjectIDFromHex(c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid key id"})
+		respondError(c, http.StatusBadRequest, "invalid key id")
 		return
 	}
 
 	if err := h.keys.Revoke(c, keyID, userID); err != nil {
 		if err == mongo.ErrNoDocuments {
-			c.JSON(http.StatusNotFound, gin.H{"error": "key not found"})
+			respondError(c, http.StatusNotFound, "key not found")
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to revoke key"})
+		reqLog(c, zap.L()).Error("failed to revoke API key", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to revoke key")
 		return
 	}
 

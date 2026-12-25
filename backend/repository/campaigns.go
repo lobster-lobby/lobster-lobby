@@ -124,7 +124,7 @@ func (r *CampaignRepository) FindByPolicy(ctx context.Context, policyID string) 
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var campaigns []models.Campaign
 	if err := cursor.All(ctx, &campaigns); err != nil {
@@ -180,7 +180,7 @@ func (r *CampaignRepository) List(ctx context.Context, opts CampaignListOpts) ([
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var campaigns []models.Campaign
 	if err := cursor.All(ctx, &campaigns); err != nil {

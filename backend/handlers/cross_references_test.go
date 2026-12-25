@@ -220,7 +220,9 @@ func TestList_ReturnsBidirectionalRefs(t *testing.T) {
 	}
 
 	var resp map[string]any
-	json.NewDecoder(w.Body).Decode(&resp)
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
 	refs, ok := resp["references"].([]any)
 	if !ok || len(refs) != 2 {
 		t.Fatalf("expected 2 references, got %v", resp["references"])
@@ -241,7 +243,9 @@ func TestList_EmptyResult(t *testing.T) {
 	}
 
 	var resp map[string]any
-	json.NewDecoder(w.Body).Decode(&resp)
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
 	refs := resp["references"].([]any)
 	if len(refs) != 0 {
 		t.Fatalf("expected empty references array")

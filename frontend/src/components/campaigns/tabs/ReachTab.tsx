@@ -6,7 +6,7 @@ import type {
   CampaignActivityType,
 } from '../../../types/campaign'
 import { ACTIVITY_TYPE_CONFIG } from '../../../types/campaign'
-import { relativeTime } from '../../../utils/time'
+import { relativeTime } from '../../../formatting/dates'
 import styles from './ReachTab.module.css'
 
 interface ReachTabProps {

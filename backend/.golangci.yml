@@ -2,11 +2,71 @@ version: "2"
 
 linters:
   default: none
-  # errcheck is intentionally omitted for now; pre-existing unchecked error
-  # returns in legacy repository and handler code are tracked separately for
-  # cleanup before enabling it.
   enable:
+    - errcheck
+    - funlen
     - govet
     - ineffassign
+    - revive
     - staticcheck
     - unused
+
+  settings:
+    errcheck:
+      check-blank: true
+    funlen:
+      lines: 100
+      statements: -1
+      ignore-comments: true
+    revive:
+      rules:
+        - name: file-length-limit
+          arguments:
+            - max: 1000
+              skip-comments: true
+              skip-blank-lines: true
+    staticcheck:
+      checks:
+        - all
+        - -ST1000
+        - -ST1020
+        - -QF1001
+        - -QF1003
+
+  exclusions:
+    rules:
+      # Tests and generated code are excluded from size limits.
+      - path: _test\.go
+        linters:
+          - funlen
+          - revive
+      # cmd/seed/main.go is primarily static sample policy/representative seed data.
+      - path: ^cmd/seed/main\.go$
+        linters:
+          - funlen
+          - revive
+      # CODE-2 legacy: pre-existing oversized functions tracked for future refactoring.
+      - path: ^handlers/assets\.go$
+        text: "Function 'UploadAsset' is too long"
+        linters:
+          - funlen
+      - path: ^handlers/campaign_comments\.go$
+        text: "Function 'Create' is too long"
+        linters:
+          - funlen
+      - path: ^handlers/campaigns\.go$
+        text: "Function 'Create' is too long"
+        linters:
+          - funlen
+      - path: ^handlers/policies\.go$
+        text: "Function 'Create' is too long"
+        linters:
+          - funlen
+      - path: ^handlers/policies\.go$
+        text: "Function 'Update' is too long"
+        linters:
+          - funlen
+      - path: ^handlers/policies\.go$
+        text: "Function 'CreateAmendment' is too long"
+        linters:
+          - funlen

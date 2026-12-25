@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import type { Representative, VotingSummary, VotingRecord } from '../types/representative'
 import { Pagination } from '../components/ui'
+import { formatDate } from '../formatting/dates'
 import styles from './RepresentativeDetail.module.css'
 
 interface PolicyInfo {
@@ -115,14 +116,6 @@ export default function RepresentativeDetail() {
       case 'absent': return styles.voteAbsent
       default: return ''
     }
-  }
-
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    })
   }
 
   if (loading) {
@@ -282,7 +275,7 @@ export default function RepresentativeDetail() {
                             <span className={styles.policyIdFallback}>{vote.policyId}</span>
                           )}
                         </td>
-                        <td>{formatDate(vote.date)}</td>
+                        <td>{formatDate(vote.date, 'short')}</td>
                         <td>{vote.session || '—'}</td>
                         <td>
                           <span className={`${styles.voteBadge} ${getVoteClass(vote.vote)}`}>

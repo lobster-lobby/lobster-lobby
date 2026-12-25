@@ -6,6 +6,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.uber.org/zap"
 )
 
 type MongoDB struct {
@@ -35,5 +36,14 @@ func Connect(uri, database string) (*MongoDB, error) {
 func (m *MongoDB) Disconnect() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	m.Client.Disconnect(ctx)
+	if err := m.Client.Disconnect(ctx); err != nil {
+		zap.L().Warn("failed to disconnect MongoDB client", zap.Error(err))
+	}
+}
+
+// closeCursor releases a MongoDB cursor after reads complete.
+func closeCursor(ctx context.Context, cursor *mongo.Cursor) {
+	if err := cursor.Close(ctx); err != nil {
+		zap.L().Warn("failed to close MongoDB cursor", zap.Error(err))
+	}
 }

@@ -50,9 +50,12 @@ func TestJWTService(t *testing.T) {
 	})
 
 	t.Run("WrongSecretRejected", func(t *testing.T) {
-		token, _ := svc.GenerateAccessToken("userid", "human", "", "", "")
+		token, err := svc.GenerateAccessToken("userid", "human", "", "", "")
+		if err != nil {
+			t.Fatalf("GenerateAccessToken failed: %v", err)
+		}
 		otherSvc := NewJWTService("different-secret")
-		_, err := otherSvc.ValidateAccessToken(token)
+		_, err = otherSvc.ValidateAccessToken(token)
 		if err == nil {
 			t.Fatal("expected error for wrong secret")
 		}

@@ -445,11 +445,13 @@ func TestAuthHandler_Refresh(t *testing.T) {
 
 	t.Run("rotates valid refresh token and issues new access token", func(t *testing.T) {
 		tokenStore := newMockRefreshTokenStore()
-		_ = tokenStore.Create(context.Background(), &repository.RefreshToken{
+		if err := tokenStore.Create(context.Background(), &repository.RefreshToken{
 			Token:     "valid-refresh-token",
 			UserID:    user.ID,
 			ExpiresAt: time.Now().Add(24 * time.Hour),
-		})
+		}); err != nil {
+			t.Fatalf("seed refresh token: %v", err)
+		}
 		h := NewAuthHandler(newMockAuthUserStore(user), tokenStore, jwtSvc, "development")
 
 		w := httptest.NewRecorder()
@@ -490,11 +492,13 @@ func TestAuthHandler_Refresh(t *testing.T) {
 
 	t.Run("rejects expired refresh token with 401", func(t *testing.T) {
 		tokenStore := newMockRefreshTokenStore()
-		_ = tokenStore.Create(context.Background(), &repository.RefreshToken{
+		if err := tokenStore.Create(context.Background(), &repository.RefreshToken{
 			Token:     "expired-refresh-token",
 			UserID:    user.ID,
 			ExpiresAt: time.Now().Add(-1 * time.Hour),
-		})
+		}); err != nil {
+			t.Fatalf("seed expired refresh token: %v", err)
+		}
 		h := NewAuthHandler(newMockAuthUserStore(user), tokenStore, jwtSvc, "development")
 
 		w := httptest.NewRecorder()
@@ -564,11 +568,13 @@ func TestAuthHandler_Logout(t *testing.T) {
 
 	t.Run("revokes refresh token so subsequent refresh returns 401", func(t *testing.T) {
 		tokenStore := newMockRefreshTokenStore()
-		_ = tokenStore.Create(context.Background(), &repository.RefreshToken{
+		if err := tokenStore.Create(context.Background(), &repository.RefreshToken{
 			Token:     "active-refresh-token",
 			UserID:    user.ID,
 			ExpiresAt: time.Now().Add(24 * time.Hour),
-		})
+		}); err != nil {
+			t.Fatalf("seed active refresh token: %v", err)
+		}
 		h := NewAuthHandler(newMockAuthUserStore(user), tokenStore, jwtSvc, "development")
 
 		w := httptest.NewRecorder()

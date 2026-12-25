@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -61,7 +60,8 @@ func (h *RepresentativeHandler) List(c *gin.Context) {
 		}
 		officials, err := h.civic.LookupByAddress(c, address)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to lookup representatives"})
+			reqLog(c, h.logger).Error("failed to lookup representatives by address", safeLogError(err))
+			respondError(c, http.StatusInternalServerError, "failed to lookup representatives")
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"officials": officials})
@@ -69,8 +69,8 @@ func (h *RepresentativeHandler) List(c *gin.Context) {
 	}
 
 	// DB listing with filters
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	opts := repository.RepListOpts{
 		Page:    page,
@@ -83,8 +83,8 @@ func (h *RepresentativeHandler) List(c *gin.Context) {
 
 	reps, total, err := h.reps.List(c, opts)
 	if err != nil {
-		h.logger.Error("failed to list representatives", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list representatives"})
+		reqLog(c, h.logger).Error("failed to list representatives", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list representatives")
 		return
 	}
 
@@ -101,24 +101,24 @@ func (h *RepresentativeHandler) GetByID(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid representative id"})
+		respondError(c, http.StatusBadRequest, "invalid representative id")
 		return
 	}
 
 	rep, err := h.reps.FindByID(c, id)
 	if err != nil {
-		h.logger.Error("failed to find representative", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch representative"})
+		reqLog(c, h.logger).Error("failed to find representative", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to fetch representative")
 		return
 	}
 	if rep == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "representative not found"})
+		respondError(c, http.StatusNotFound, "representative not found")
 		return
 	}
 
 	summary, err := h.votes.GetSummary(c, id)
 	if err != nil {
-		h.logger.Error("failed to get voting summary", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get voting summary", zap.Error(err))
 		// Still return rep, just with empty summary
 		summary = &models.VotingSummary{}
 	}
@@ -145,7 +145,7 @@ func (h *RepresentativeHandler) Create(c *gin.Context) {
 		SocialMedia map[string]string  `json:"socialMedia"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -164,13 +164,13 @@ func (h *RepresentativeHandler) Create(c *gin.Context) {
 	}
 
 	if err := rep.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if err := h.reps.Create(c, rep); err != nil {
-		h.logger.Error("failed to create representative", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create representative"})
+		reqLog(c, h.logger).Error("failed to create representative", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create representative")
 		return
 	}
 
@@ -182,18 +182,18 @@ func (h *RepresentativeHandler) Update(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid representative id"})
+		respondError(c, http.StatusBadRequest, "invalid representative id")
 		return
 	}
 
 	existing, err := h.reps.FindByID(c, id)
 	if err != nil {
-		h.logger.Error("failed to find representative", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch representative"})
+		reqLog(c, h.logger).Error("failed to find representative", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to fetch representative")
 		return
 	}
 	if existing == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "representative not found"})
+		respondError(c, http.StatusNotFound, "representative not found")
 		return
 	}
 
@@ -211,13 +211,13 @@ func (h *RepresentativeHandler) Update(c *gin.Context) {
 		SocialMedia *map[string]string  `json:"socialMedia"`
 	}
 	if c.Request.Body == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "request body is required"})
+		respondError(c, http.StatusBadRequest, "request body is required")
 		return
 	}
 	dec := json.NewDecoder(c.Request.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -257,20 +257,21 @@ func (h *RepresentativeHandler) Update(c *gin.Context) {
 	}
 
 	if len(updates) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "no valid fields to update"})
+		respondError(c, http.StatusBadRequest, "no valid fields to update")
 		return
 	}
 
 	if err := h.reps.Update(c, id, updates); err != nil {
-		h.logger.Error("failed to update representative", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update representative"})
+		reqLog(c, h.logger).Error("failed to update representative", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to update representative")
 		return
 	}
 
 	// Re-fetch updated representative
 	updated, err := h.reps.FindByID(c, id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "updated but failed to fetch"})
+		reqLog(c, h.logger).Error("failed to fetch updated representative", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "updated but failed to fetch")
 		return
 	}
 
@@ -282,24 +283,24 @@ func (h *RepresentativeHandler) Delete(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid representative id"})
+		respondError(c, http.StatusBadRequest, "invalid representative id")
 		return
 	}
 
 	existing, err := h.reps.FindByID(c, id)
 	if err != nil {
-		h.logger.Error("failed to find representative", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch representative"})
+		reqLog(c, h.logger).Error("failed to find representative", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to fetch representative")
 		return
 	}
 	if existing == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "representative not found"})
+		respondError(c, http.StatusNotFound, "representative not found")
 		return
 	}
 
 	if err := h.reps.Delete(c, id); err != nil {
-		h.logger.Error("failed to delete representative", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete representative"})
+		reqLog(c, h.logger).Error("failed to delete representative", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to delete representative")
 		return
 	}
 
@@ -311,32 +312,32 @@ func (h *RepresentativeHandler) ListVotes(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid representative id"})
+		respondError(c, http.StatusBadRequest, "invalid representative id")
 		return
 	}
 
 	// Verify representative exists
 	rep, err := h.reps.FindByID(c, id)
 	if err != nil {
-		h.logger.Error("failed to find representative", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch representative"})
+		reqLog(c, h.logger).Error("failed to find representative", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to fetch representative")
 		return
 	}
 	if rep == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "representative not found"})
+		respondError(c, http.StatusNotFound, "representative not found")
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	records, total, err := h.votes.FindByRepresentative(c, id, repository.VoteListOpts{
 		Page:    page,
 		PerPage: perPage,
 	})
 	if err != nil {
-		h.logger.Error("failed to list voting records", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list voting records"})
+		reqLog(c, h.logger).Error("failed to list voting records", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list voting records")
 		return
 	}
 
@@ -353,19 +354,19 @@ func (h *RepresentativeHandler) RecordVote(c *gin.Context) {
 	idStr := c.Param("id")
 	repID, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid representative id"})
+		respondError(c, http.StatusBadRequest, "invalid representative id")
 		return
 	}
 
 	// Verify representative exists
 	rep, err := h.reps.FindByID(c, repID)
 	if err != nil {
-		h.logger.Error("failed to find representative", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch representative"})
+		reqLog(c, h.logger).Error("failed to find representative", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to fetch representative")
 		return
 	}
 	if rep == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "representative not found"})
+		respondError(c, http.StatusNotFound, "representative not found")
 		return
 	}
 
@@ -377,19 +378,19 @@ func (h *RepresentativeHandler) RecordVote(c *gin.Context) {
 		Notes    string          `json:"notes"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	policyID, err := bson.ObjectIDFromHex(req.PolicyID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	voteDate, err := time.Parse("2006-01-02", req.Date)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "date must be in YYYY-MM-DD format"})
+		respondError(c, http.StatusBadRequest, "date must be in YYYY-MM-DD format")
 		return
 	}
 
@@ -403,13 +404,13 @@ func (h *RepresentativeHandler) RecordVote(c *gin.Context) {
 	}
 
 	if err := vr.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if err := h.votes.Create(c, vr); err != nil {
-		h.logger.Error("failed to record vote", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record vote"})
+		reqLog(c, h.logger).Error("failed to record vote", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to record vote")
 		return
 	}
 
@@ -421,27 +422,27 @@ func (h *RepresentativeHandler) ListVotesByPolicy(c *gin.Context) {
 	idStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "50"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 50)
 
 	records, total, err := h.votes.FindByPolicy(c, policyID, repository.VoteListOpts{
 		Page:    page,
 		PerPage: perPage,
 	})
 	if err != nil {
-		h.logger.Error("failed to list policy voting records", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list voting records"})
+		reqLog(c, h.logger).Error("failed to list policy voting records", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list voting records")
 		return
 	}
 
 	summary, err := h.votes.GetPolicySummary(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to get policy voting summary", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get voting summary"})
+		reqLog(c, h.logger).Error("failed to get policy voting summary", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get voting summary")
 		return
 	}
 

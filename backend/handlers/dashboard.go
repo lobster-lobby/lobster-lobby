@@ -1,8 +1,8 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -41,41 +41,47 @@ func (h *DashboardHandler) BookmarkToggle(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to find policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find policy"})
+		reqLog(c, h.logger).Error("failed to find policy", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to find policy")
 		return
 	}
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 
 	bookmarked, err := h.users.ToggleBookmark(c, userID, policyID)
 	if err != nil {
-		h.logger.Error("failed to toggle bookmark", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to toggle bookmark"})
+		reqLog(c, h.logger).Error("failed to toggle bookmark", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to toggle bookmark")
 		return
 	}
 
 	// Update policy bookmark count atomically
+	log := reqLog(c, h.logger)
+	bgCtx := context.WithoutCancel(c.Request.Context())
 	go func() {
 		if bookmarked {
-			_ = h.policies.IncrementEngagement(c.Request.Context(), policyID, "engagement.bookmarkCount")
+			if err := h.policies.IncrementEngagement(bgCtx, policyID, "engagement.bookmarkCount"); err != nil {
+				log.Warn("failed to increment policy bookmark count", zap.String("policyId", policyID.Hex()), zap.Error(err))
+			}
 		} else {
-			_ = h.policies.DecrementEngagement(c.Request.Context(), policyID, "engagement.bookmarkCount")
+			if err := h.policies.DecrementEngagement(bgCtx, policyID, "engagement.bookmarkCount"); err != nil {
+				log.Warn("failed to decrement policy bookmark count", zap.String("policyId", policyID.Hex()), zap.Error(err))
+			}
 		}
 	}()
 
@@ -86,17 +92,17 @@ func (h *DashboardHandler) BookmarkList(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	page := parseQueryInt(c, "page", 1)
+	limit := parseQueryInt(c, "limit", 20)
 
 	policies, total, err := h.users.FindBookmarkedPolicies(c, userID, page, limit)
 	if err != nil {
-		h.logger.Error("failed to list bookmarks", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list bookmarks"})
+		reqLog(c, h.logger).Error("failed to list bookmarks", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list bookmarks")
 		return
 	}
 
@@ -112,21 +118,21 @@ func (h *DashboardHandler) Dashboard(c *gin.Context) {
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	user, err := h.users.FindByID(c, userID)
 	if err != nil || user == nil {
-		h.logger.Error("failed to find user", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load user"})
+		reqLog(c, h.logger).Error("failed to find user", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to load user")
 		return
 	}
 
 	// Reputation + recent events
 	recentEvents, _, err := h.reputationSvc.GetHistory(c, userID, 1)
 	if err != nil {
-		h.logger.Error("failed to get reputation history", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get reputation history", zap.Error(err))
 		recentEvents = nil
 	}
 	if len(recentEvents) > 5 {
@@ -142,22 +148,22 @@ func (h *DashboardHandler) Dashboard(c *gin.Context) {
 	// Stats
 	stats, err := h.activity.GetUserStats(c, userID, len(user.Bookmarks))
 	if err != nil {
-		h.logger.Error("failed to get user stats", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load stats"})
+		reqLog(c, h.logger).Error("failed to get user stats", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to load stats")
 		return
 	}
 
 	// Recent activity
 	recentActivity, err := h.activity.GetRecentActivity(c, userID, 20)
 	if err != nil {
-		h.logger.Error("failed to get recent activity", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get recent activity", zap.Error(err))
 		recentActivity = []repository.ActivityItem{}
 	}
 
 	// Top 5 bookmarked policies
 	bookmarkedPolicies, _, err := h.users.FindBookmarkedPolicies(c, userID, 1, 5)
 	if err != nil {
-		h.logger.Error("failed to get bookmarked policies", zap.Error(err))
+		reqLog(c, h.logger).Error("failed to get bookmarked policies", zap.Error(err))
 		bookmarkedPolicies = nil
 	}
 

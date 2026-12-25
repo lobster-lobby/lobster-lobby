@@ -158,7 +158,7 @@ func (r *PolicyRepository) List(ctx context.Context, opts PolicyListOpts) ([]mod
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var policies []models.Policy
 	if err := cursor.All(ctx, &policies); err != nil {
@@ -286,8 +286,6 @@ func (r *PolicyRepository) calculateHotScore(p *models.Policy) float64 {
 }
 
 func (r *PolicyRepository) getSortField(sort string) bson.D {
-	now := time.Now().UTC()
-
 	switch sort {
 	case "new":
 		return bson.D{{Key: "createdAt", Value: -1}}
@@ -302,7 +300,6 @@ func (r *PolicyRepository) getSortField(sort string) bson.D {
 	case "hot":
 		fallthrough
 	default:
-		_ = now
 		return bson.D{{Key: "hotScore", Value: -1}}
 	}
 }

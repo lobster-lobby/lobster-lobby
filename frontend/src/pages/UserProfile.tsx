@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useAuth, getAccessToken } from '../hooks/useAuth'
 import { Button, Spinner } from '../components/ui'
+import { formatDate } from '../formatting/dates'
 import styles from './UserProfile.module.css'
 
 interface UserProfile {
@@ -25,13 +26,6 @@ interface UserProfile {
     bookmarks: number
   }
   isOwnProfile: boolean
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  })
 }
 
 function getInitials(username: string, displayName?: string): string {
@@ -149,7 +143,7 @@ export default function UserProfile() {
           )}
           {profile.bio && <p className={styles.bio}>{profile.bio}</p>}
           <p className={styles.memberSince}>
-            Member since {formatDate(profile.createdAt)}
+            Member since {formatDate(profile.createdAt, 'monthYear')}
           </p>
         </div>
         {isOwnProfile && (

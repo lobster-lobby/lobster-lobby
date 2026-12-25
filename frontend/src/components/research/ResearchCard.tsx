@@ -6,32 +6,12 @@ import { VoteButtons, UserBadge } from '../ui'
 import { SourceBadge } from './SourceBadge'
 import { QualityBadge } from './QualityBadge'
 import type { ResearchResponse } from '../../types/research'
+import { relativeTime } from '../../formatting/dates'
 import styles from './ResearchCard.module.css'
 
 interface ResearchCardProps {
   research: ResearchResponse
   onVote: (id: string, value: number) => void
-}
-
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr)
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffSec = Math.floor(diffMs / 1000)
-  const diffMin = Math.floor(diffSec / 60)
-  const diffHour = Math.floor(diffMin / 60)
-  const diffDay = Math.floor(diffHour / 24)
-
-  if (diffDay > 30) {
-    return date.toLocaleDateString()
-  } else if (diffDay > 0) {
-    return `${diffDay}d ago`
-  } else if (diffHour > 0) {
-    return `${diffHour}h ago`
-  } else if (diffMin > 0) {
-    return `${diffMin}m ago`
-  }
-  return 'just now'
 }
 
 export function ResearchCard({ research, onVote }: ResearchCardProps) {
@@ -68,7 +48,7 @@ export function ResearchCard({ research, onVote }: ResearchCardProps) {
             type={research.authorType as 'human' | 'agent'}
           />
           <span className={styles.metaDivider}>|</span>
-          <span>{formatRelativeTime(research.createdAt)}</span>
+          <span>{relativeTime(research.createdAt)}</span>
           <span className={styles.metaDivider}>|</span>
           <span>{research.sources.length} source{research.sources.length !== 1 ? 's' : ''}</span>
         </div>

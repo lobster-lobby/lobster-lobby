@@ -120,7 +120,7 @@ func (r *AssetRepository) List(ctx context.Context, opts AssetListOpts) ([]model
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var assets []models.CampaignAsset
 	if err := cursor.All(ctx, &assets); err != nil {
@@ -241,7 +241,10 @@ func (r *AssetRepository) SetVote(ctx context.Context, assetID, userID string, v
 	now := time.Now().UTC()
 
 	// Get existing vote to calculate delta
-	existingVote, _ := r.GetVote(ctx, assetID, userID)
+	existingVote, err := r.GetVote(ctx, assetID, userID)
+	if err != nil {
+		return err
+	}
 	oldValue := 0
 	if existingVote != nil {
 		oldValue = existingVote.Value
@@ -349,7 +352,7 @@ func (r *AssetRepository) GetBatchVotes(ctx context.Context, assetIDs []string, 
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	result := make(map[string]int)
 	for cursor.Next(ctx) {

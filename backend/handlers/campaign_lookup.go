@@ -9,11 +9,6 @@ import (
 	"github.com/lobster-lobby/lobster-lobby/repository"
 )
 
-// UserFinder abstracts user lookup by ID for handler testability.
-type UserFinder interface {
-	FindByID(ctx context.Context, id bson.ObjectID) (*models.User, error)
-}
-
 // ResolveCampaign looks up a campaign by ID or slug.
 // If idOrSlug is a valid ObjectID, it looks up by ID; otherwise by slug.
 func ResolveCampaign(ctx context.Context, campaigns *repository.CampaignRepository, idOrSlug string) (*models.Campaign, error) {

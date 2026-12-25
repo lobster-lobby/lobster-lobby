@@ -1,0 +1,195 @@
+{
+  "src/components/CrossReferences.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/assets/AssetCard.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/assets/AssetForm.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/assets/AssetsTab.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/campaigns/tabs/DiscussionTab.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/campaigns/tabs/ReachTab.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/debate/CommentComposer.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/debate/CommunitySummary.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/debate/DebateComment.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/debates/DebateArgument.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/drafts/DraftCard.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/drafts/DraftForm.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/layout/Header.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/polls/CreatePollModal.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/polls/PollCard.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/research/ResearchSubmit.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/tabs/CampaignsTab.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/tabs/DebateTab.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/tabs/DraftTab.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/tabs/RepresentativesTab.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/components/tabs/ResearchTab.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/contexts/AuthContext.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/AdminModeration.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/ApiDocs.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/CampaignDetail.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/Campaigns.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/DebateDetail.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/Home.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/PolicyDetail.tsx": {
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/PolicyFeed.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/PrivacyPolicy.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/PublicFeed.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/Register.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/RepresentativeDetail.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/Representatives.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/Settings.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/TermsOfService.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/pages/UserProfile.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  }
+}

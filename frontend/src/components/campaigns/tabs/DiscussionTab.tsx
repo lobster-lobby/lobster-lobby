@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Button, Spinner, EmptyState, Toast } from '../../ui'
 import type { CampaignComment } from '../../../types/campaign'
 import { useAuth, getAccessToken } from '../../../hooks/useAuth'
-import { relativeTime } from '../../../utils/time'
+import { relativeTime } from '../../../formatting/dates'
 import styles from './DiscussionTab.module.css'
 
 interface DiscussionTabProps {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/lobster-lobby/lobster-lobby/middleware"
@@ -41,11 +42,20 @@ type AuthHandler struct {
 	users        AuthUserStore
 	tokens       RefreshTokenStore
 	jwtSvc       *services.JWTService
+	logger       *zap.Logger
 	secureCookie bool
 }
 
 func NewAuthHandler(users AuthUserStore, tokens RefreshTokenStore, jwtSvc *services.JWTService, env string) *AuthHandler {
 	return &AuthHandler{users: users, tokens: tokens, jwtSvc: jwtSvc, secureCookie: env == "production"}
+}
+
+func (h *AuthHandler) log(c *gin.Context) *zap.Logger {
+	l := h.logger
+	if l == nil {
+		l = zap.L()
+	}
+	return reqLog(c, l)
 }
 
 func (h *AuthHandler) Register(c *gin.Context) {
@@ -57,12 +67,12 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		DisplayName string `json:"displayName"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if !usernameRe.MatchString(req.Username) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "username must be 3-30 alphanumeric/underscore chars"})
+		respondError(c, http.StatusBadRequest, "username must be 3-30 alphanumeric/underscore chars")
 		return
 	}
 
@@ -70,34 +80,47 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		req.Type = "human"
 	}
 	if req.Type != "human" && req.Type != "agent" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "type must be human or agent"})
+		respondError(c, http.StatusBadRequest, "type must be human or agent")
 		return
 	}
 
 	if req.Type == "human" && (req.Email == "" || !strings.Contains(req.Email, "@")) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "valid email required for human accounts"})
+		respondError(c, http.StatusBadRequest, "valid email required for human accounts")
 		return
 	}
 
 	if len(req.Password) < 8 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "password must be at least 8 characters"})
+		respondError(c, http.StatusBadRequest, "password must be at least 8 characters")
 		return
 	}
 
-	if existing, _ := h.users.FindByUsername(c, req.Username); existing != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "username already taken"})
+	existing, err := h.users.FindByUsername(c, req.Username)
+	if err != nil {
+		h.log(c).Error("failed to check existing username", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if existing != nil {
+		respondError(c, http.StatusConflict, "username already taken")
 		return
 	}
 	if req.Email != "" {
-		if existing, _ := h.users.FindByEmail(c, req.Email); existing != nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "email already registered"})
+		existingEmail, err := h.users.FindByEmail(c, req.Email)
+		if err != nil {
+			h.log(c).Error("failed to check existing email", zap.Error(err))
+			respondError(c, http.StatusInternalServerError, "internal error")
+			return
+		}
+		if existingEmail != nil {
+			respondError(c, http.StatusConflict, "email already registered")
 			return
 		}
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), 12)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		h.log(c).Error("failed to hash password during registration", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "internal error")
 		return
 	}
 
@@ -119,13 +142,15 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	if err := h.users.Create(c, user); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create user"})
+		h.log(c).Error("failed to create user", safeLogError(err))
+		respondError(c, http.StatusInternalServerError, "failed to create user")
 		return
 	}
 
 	access, err := h.issueTokenPair(c, user)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue tokens"})
+		h.log(c).Error("failed to issue tokens after registration", safeLogError(err))
+		respondError(c, http.StatusInternalServerError, "failed to issue tokens")
 		return
 	}
 
@@ -140,7 +165,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		Password   string `json:"password"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -159,25 +184,34 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	var user *models.User
+	var findErr error
 	if email != "" {
-		user, _ = h.users.FindByEmail(c, email)
+		user, findErr = h.users.FindByEmail(c, email)
 	} else if username != "" {
-		user, _ = h.users.FindByUsername(c, username)
+		user, findErr = h.users.FindByUsername(c, username)
 	} else {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "email or username required"})
+		respondError(c, http.StatusBadRequest, "email or username required")
+		return
+	}
+	if findErr != nil {
+		h.log(c).Error("failed to look up user during login", zap.Error(findErr))
+		respondError(c, http.StatusInternalServerError, "internal error")
 		return
 	}
 
 	if user == nil || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)) != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
+		respondError(c, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
 
-	_ = h.users.UpdateLastLogin(c, user.ID)
+	if err := h.users.UpdateLastLogin(c, user.ID); err != nil {
+		h.log(c).Warn("failed to update last login timestamp", zap.String("userId", user.ID.Hex()), zap.Error(err))
+	}
 
 	access, err := h.issueTokenPair(c, user)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue tokens"})
+		h.log(c).Error("failed to issue tokens after login", safeLogError(err))
+		respondError(c, http.StatusInternalServerError, "failed to issue tokens")
 		return
 	}
 
@@ -187,33 +221,40 @@ func (h *AuthHandler) Login(c *gin.Context) {
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	tokenVal, err := c.Cookie(refreshCookieName)
 	if err != nil || tokenVal == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "no refresh token"})
+		respondError(c, http.StatusUnauthorized, "no refresh token")
 		return
 	}
 
 	rt, err := h.tokens.FindByToken(c, tokenVal)
 	if err != nil || rt == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid refresh token"})
+		respondError(c, http.StatusUnauthorized, "invalid refresh token")
 		return
 	}
 
 	if !rt.ExpiresAt.IsZero() && rt.ExpiresAt.Before(time.Now()) {
-		_ = h.tokens.DeleteByToken(c, tokenVal)
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "refresh token expired"})
+		if err := h.tokens.DeleteByToken(c, tokenVal); err != nil {
+			h.log(c).Warn("failed to delete expired refresh token", zap.Error(err))
+		}
+		respondError(c, http.StatusUnauthorized, "refresh token expired")
 		return
 	}
 
-	_ = h.tokens.DeleteByToken(c, tokenVal)
+	if err := h.tokens.DeleteByToken(c, tokenVal); err != nil {
+		h.log(c).Error("failed to revoke refresh token during rotation", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to revoke refresh token")
+		return
+	}
 
 	user, err := h.users.FindByID(c, rt.UserID)
 	if err != nil || user == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+		respondError(c, http.StatusUnauthorized, "user not found")
 		return
 	}
 
 	access, err := h.issueTokenPair(c, user)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue tokens"})
+		h.log(c).Error("failed to issue tokens during refresh", safeLogError(err))
+		respondError(c, http.StatusInternalServerError, "failed to issue tokens")
 		return
 	}
 
@@ -223,7 +264,9 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 func (h *AuthHandler) Logout(c *gin.Context) {
 	tokenVal, err := c.Cookie(refreshCookieName)
 	if err == nil && tokenVal != "" {
-		_ = h.tokens.DeleteByToken(c, tokenVal)
+		if delErr := h.tokens.DeleteByToken(c, tokenVal); delErr != nil {
+			h.log(c).Warn("failed to delete refresh token on logout", zap.Error(delErr))
+		}
 	}
 	h.setRefreshCookie(c, "", -1)
 	c.JSON(http.StatusOK, gin.H{"message": "logged out"})
@@ -232,19 +275,19 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 func (h *AuthHandler) Me(c *gin.Context) {
 	userIDStr, exists := c.Get(middleware.ContextUserID)
 	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		respondError(c, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	user, err := h.users.FindByID(c, userID)
 	if err != nil || user == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		respondError(c, http.StatusNotFound, "user not found")
 		return
 	}
 

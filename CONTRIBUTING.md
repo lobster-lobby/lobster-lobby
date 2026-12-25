@@ -12,28 +12,28 @@ Thank you for your interest in making democracy work better! We welcome contribu
 
 ## Development Setup
 
-*Coming soon — project is in initial setup phase.*
-
 ```bash
 # Prerequisites
-# - Go 1.27.5+
-# - Node.js 20+
-# - MongoDB 7+
-# - Meilisearch 1.6+
+# - Docker (for MongoDB 7 + Meilisearch)
+# - Go 1.27+
+# - Node.js 22+
 
 git clone https://github.com/lobster-lobby/lobster-lobby.git
 cd lobster-lobby
+
+# Start MongoDB and Meilisearch
+docker compose up -d
 
 # Backend
 cd backend
 go mod download
 cp .env.example .env
 # Edit .env and set JWT_SECRET (at least 32 bytes, e.g. openssl rand -base64 32)
-go run cmd/server/main.go
+go run ./cmd/server
 
-# Frontend
+# Frontend (in another terminal)
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -42,7 +42,7 @@ npm run dev
 - **All checks**: Run `make check` to run Go formatting (`gofmt`), `go vet`, `golangci-lint`, backend tests (`make test`), frontend ESLint (`--max-warnings 0`), TypeScript type-checking (`tsc --noEmit`), and the frontend production build.
 - **Go**: Follow standard Go conventions. Format with `gofmt -w backend`.
 - **TypeScript/React**: ESLint with `--max-warnings 0`. Run `npm run lint` in `frontend/`.
-- **CSS**: Use CSS custom properties (variables) for all colors. No hardcoded hex values.
+- **CSS**: Prefer CSS custom properties (variables) defined in `frontend/src/styles/variables.css` for theme colors so light/dark modes stay consistent. Literal color values are permitted where tokens do not apply (this guideline is not enforced by a lint rule).
 - **Commits**: Use conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`).
 
 ## Pull Request Process

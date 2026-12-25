@@ -72,7 +72,7 @@ func (r *SummaryPointRepository) ListByPolicy(ctx context.Context, policyID bson
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var points []models.SummaryPoint
 	if err := cursor.All(ctx, &points); err != nil {

@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -24,8 +23,8 @@ func NewSearchHandler(search *services.SearchService, logger *zap.Logger) *Searc
 // Search handles GET /api/search
 func (h *SearchHandler) Search(c *gin.Context) {
 	q := c.Query("q")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 	if page < 1 {
 		page = 1
 	}
@@ -42,8 +41,8 @@ func (h *SearchHandler) Search(c *gin.Context) {
 
 	res, err := h.search.SearchPolicies(c.Request.Context(), q, filters, page, perPage)
 	if err != nil {
-		h.logger.Error("search failed", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "search failed"})
+		reqLog(c, h.logger).Error("search failed", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "search failed")
 		return
 	}
 

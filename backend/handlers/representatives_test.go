@@ -175,7 +175,9 @@ func TestRepList_DBListing(t *testing.T) {
 		Representatives []models.Representative `json:"representatives"`
 		Total           int64                   `json:"total"`
 	}
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to unmarshal response: %v", err)
+	}
 	if len(resp.Representatives) != 1 {
 		t.Errorf("expected 1 rep, got %d", len(resp.Representatives))
 	}
@@ -205,7 +207,9 @@ func TestRepList_AddressLookup(t *testing.T) {
 	var resp struct {
 		Officials []models.CivicOfficial `json:"officials"`
 	}
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to unmarshal response: %v", err)
+	}
 	if len(resp.Officials) != 1 {
 		t.Fatalf("expected 1 official, got %d", len(resp.Officials))
 	}
@@ -253,7 +257,9 @@ func TestRepGetByID_Success(t *testing.T) {
 		Representative models.Representative `json:"representative"`
 		VotingSummary  models.VotingSummary  `json:"votingSummary"`
 	}
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to unmarshal response: %v", err)
+	}
 	if resp.Representative.Name != "Jane Doe" {
 		t.Errorf("unexpected name: %s", resp.Representative.Name)
 	}
@@ -535,7 +541,9 @@ func TestRepListVotes_Success(t *testing.T) {
 		Votes []models.VotingRecord `json:"votes"`
 		Total int64                 `json:"total"`
 	}
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to unmarshal response: %v", err)
+	}
 	if len(resp.Votes) != 1 {
 		t.Errorf("expected 1 vote, got %d", len(resp.Votes))
 	}
@@ -567,12 +575,15 @@ func TestRepRecordVote_Success(t *testing.T) {
 	voteStore := &mockVoteStore{}
 	h := newRepHandler(repStore, voteStore, nil)
 
-	body, _ := json.Marshal(map[string]string{
+	body, err := json.Marshal(map[string]string{
 		"policyId": policyID.Hex(),
 		"vote":     "yea",
 		"date":     "2025-03-15",
 		"session":  "118th Congress",
 	})
+	if err != nil {
+		t.Fatalf("marshal vote request: %v", err)
+	}
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/representatives/"+repID.Hex()+"/votes", bytes.NewBuffer(body))

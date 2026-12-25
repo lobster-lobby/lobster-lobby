@@ -126,7 +126,7 @@ func (r *DebateRepository) ListDebates(ctx context.Context, page, perPage int) (
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var debates []models.Debate
 	if err := cursor.All(ctx, &debates); err != nil {
@@ -186,7 +186,7 @@ func (r *DebateRepository) ListArguments(ctx context.Context, debateID bson.Obje
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var args []models.Argument
 	if err := cursor.All(ctx, &args); err != nil {
@@ -216,15 +216,17 @@ func (r *DebateRepository) ToggleVote(ctx context.Context, userID, argumentID, d
 		oldValue = existing.Value
 	}
 
-	// Compute new value using toggle logic
-	newValue, delta := ComputeVoteToggle(oldValue, value)
+	// Compute new value using toggle logic; score is recomputed from returned counters below.
+	newValue, _ = ComputeVoteToggle(oldValue, value)
 
 	if newValue == 0 {
 		// Remove vote
-		_, _ = r.votes.DeleteOne(ctx, bson.M{
+		if _, err = r.votes.DeleteOne(ctx, bson.M{
 			"userId":     userID,
 			"argumentId": argumentID,
-		})
+		}); err != nil {
+			return 0, err
+		}
 	} else {
 		// Upsert vote
 		_, err = r.votes.UpdateOne(ctx,
@@ -258,8 +260,6 @@ func (r *DebateRepository) ToggleVote(ctx context.Context, userID, argumentID, d
 		inc["downvotes"] = getOrDefault(inc, "downvotes") + 1
 	}
 
-	_ = delta // used for clarity; score derived from returned document below
-
 	if len(inc) > 0 {
 		// Atomically increment counters and return the updated document to compute score.
 		var updated models.Argument
@@ -272,10 +272,12 @@ func (r *DebateRepository) ToggleVote(ctx context.Context, userID, argumentID, d
 			return 0, err
 		}
 		score := updated.Upvotes - updated.Downvotes
-		_, _ = r.arguments.UpdateOne(ctx,
+		if _, err = r.arguments.UpdateOne(ctx,
 			bson.M{"_id": argumentID},
 			bson.M{"$set": bson.M{"score": score}},
-		)
+		); err != nil {
+			return 0, err
+		}
 	}
 
 	return newValue, nil
@@ -354,7 +356,7 @@ func (r *DebateRepository) ListArgumentsControversial(ctx context.Context, debat
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var args []models.Argument
 	if err := cursor.All(ctx, &args); err != nil {
@@ -456,7 +458,7 @@ func (r *DebateRepository) GetFlaggedArguments(ctx context.Context) ([]models.Fl
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var results []models.FlaggedArgumentDetail
 	if err := cursor.All(ctx, &results); err != nil {
@@ -487,9 +489,11 @@ func (r *DebateRepository) DeleteArgument(ctx context.Context, argumentID bson.O
 	if err != nil {
 		return err
 	}
-	_, _ = r.flags.DeleteMany(ctx, bson.M{"argumentId": argumentID})
-	_, _ = r.votes.DeleteMany(ctx, bson.M{"argumentId": argumentID})
-	return nil
+	if _, err := r.flags.DeleteMany(ctx, bson.M{"argumentId": argumentID}); err != nil {
+		return err
+	}
+	_, err = r.votes.DeleteMany(ctx, bson.M{"argumentId": argumentID})
+	return err
 }
 
 // BanUser sets the banned field to true on a user.

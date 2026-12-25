@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -34,17 +33,17 @@ func (h *CampaignActivityHandler) ListActivity(c *gin.Context) {
 
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	page := parseQueryInt(c, "page", 1)
+	limit := parseQueryInt(c, "limit", 20)
 
 	opts := repository.CampaignActivityListOpts{
 		CampaignID: campaign.ID.Hex(),
@@ -54,8 +53,8 @@ func (h *CampaignActivityHandler) ListActivity(c *gin.Context) {
 
 	activities, total, err := h.activities.ListByCampaign(c, opts)
 	if err != nil {
-		h.logger.Error("failed to list activities", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list activities"})
+		reqLog(c, h.logger).Error("failed to list activities", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list activities")
 		return
 	}
 
@@ -73,19 +72,19 @@ func (h *CampaignActivityHandler) GetReachMetrics(c *gin.Context) {
 
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	// Count unique participants from activity records
 	uniqueParticipants, err := h.activities.CountUniqueUsers(c, campaign.ID.Hex())
 	if err != nil {
-		h.logger.Warn("failed to count unique users", zap.Error(err))
+		reqLog(c, h.logger).Warn("failed to count unique users", zap.Error(err))
 	}
 
 	// Use the larger of the two participant counts

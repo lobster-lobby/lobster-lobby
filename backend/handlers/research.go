@@ -28,14 +28,14 @@ func (h *ResearchHandler) Create(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -52,13 +52,13 @@ func (h *ResearchHandler) Create(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	// Validate title (5-300 chars)
 	if len(req.Title) < 5 || len(req.Title) > 300 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title must be between 5 and 300 characters"})
+		respondError(c, http.StatusBadRequest, "title must be between 5 and 300 characters")
 		return
 	}
 
@@ -71,28 +71,28 @@ func (h *ResearchHandler) Create(c *gin.Context) {
 		"government": true,
 	}
 	if !validTypes[req.Type] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "type must be one of: analysis, news, data, academic, government"})
+		respondError(c, http.StatusBadRequest, "type must be one of: analysis, news, data, academic, government")
 		return
 	}
 
 	// Validate content (min 50 chars)
 	if len(req.Content) < 50 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "content must be at least 50 characters"})
+		respondError(c, http.StatusBadRequest, "content must be at least 50 characters")
 		return
 	}
 
 	// Validate sources (min 1, each needs url + title)
 	if len(req.Sources) < 1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "at least one source is required"})
+		respondError(c, http.StatusBadRequest, "at least one source is required")
 		return
 	}
 	for i, src := range req.Sources {
 		if src.URL == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "source " + strconv.Itoa(i+1) + " is missing url"})
+			respondError(c, http.StatusBadRequest, "source "+strconv.Itoa(i+1)+" is missing url")
 			return
 		}
 		if src.Title == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "source " + strconv.Itoa(i+1) + " is missing title"})
+			respondError(c, http.StatusBadRequest, "source "+strconv.Itoa(i+1)+" is missing title")
 			return
 		}
 	}
@@ -109,8 +109,8 @@ func (h *ResearchHandler) Create(c *gin.Context) {
 
 	created, err := h.research.Create(c, research)
 	if err != nil {
-		h.logger.Error("failed to create research", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create research"})
+		reqLog(c, h.logger).Error("failed to create research", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create research")
 		return
 	}
 
@@ -121,14 +121,14 @@ func (h *ResearchHandler) List(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	sort := c.DefaultQuery("sort", "newest")
 	researchType := c.Query("type")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	page := parseQueryInt(c, "page", 1)
+	limit := parseQueryInt(c, "limit", 20)
 	if limit > 50 {
 		limit = 50
 	}
@@ -142,8 +142,8 @@ func (h *ResearchHandler) List(c *gin.Context) {
 
 	items, total, err := h.research.List(c, policyID, sort, researchType, page, limit, userID)
 	if err != nil {
-		h.logger.Error("failed to list research", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list research"})
+		reqLog(c, h.logger).Error("failed to list research", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list research")
 		return
 	}
 
@@ -162,14 +162,14 @@ func (h *ResearchHandler) GetByID(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	researchIDStr := c.Param("researchId")
 	researchID, err := bson.ObjectIDFromHex(researchIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid research id"})
+		respondError(c, http.StatusBadRequest, "invalid research id")
 		return
 	}
 
@@ -182,13 +182,13 @@ func (h *ResearchHandler) GetByID(c *gin.Context) {
 
 	research, err := h.research.GetByID(c, policyID, researchID, userID)
 	if err != nil {
-		h.logger.Error("failed to get research", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get research"})
+		reqLog(c, h.logger).Error("failed to get research", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get research")
 		return
 	}
 
 	if research == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "research not found"})
+		respondError(c, http.StatusNotFound, "research not found")
 		return
 	}
 
@@ -199,14 +199,14 @@ func (h *ResearchHandler) Update(c *gin.Context) {
 	researchIDStr := c.Param("researchId")
 	researchID, err := bson.ObjectIDFromHex(researchIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid research id"})
+		respondError(c, http.StatusBadRequest, "invalid research id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -217,34 +217,34 @@ func (h *ResearchHandler) Update(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	// Validate title (5-300 chars)
 	if len(req.Title) < 5 || len(req.Title) > 300 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title must be between 5 and 300 characters"})
+		respondError(c, http.StatusBadRequest, "title must be between 5 and 300 characters")
 		return
 	}
 
 	// Validate content (min 50 chars)
 	if len(req.Content) < 50 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "content must be at least 50 characters"})
+		respondError(c, http.StatusBadRequest, "content must be at least 50 characters")
 		return
 	}
 
 	// Validate sources (min 1, each needs url + title)
 	if len(req.Sources) < 1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "at least one source is required"})
+		respondError(c, http.StatusBadRequest, "at least one source is required")
 		return
 	}
 	for i, src := range req.Sources {
 		if src.URL == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "source " + strconv.Itoa(i+1) + " is missing url"})
+			respondError(c, http.StatusBadRequest, "source "+strconv.Itoa(i+1)+" is missing url")
 			return
 		}
 		if src.Title == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "source " + strconv.Itoa(i+1) + " is missing title"})
+			respondError(c, http.StatusBadRequest, "source "+strconv.Itoa(i+1)+" is missing title")
 			return
 		}
 	}
@@ -252,11 +252,11 @@ func (h *ResearchHandler) Update(c *gin.Context) {
 	updated, err := h.research.Update(c, researchID, userID, req.Title, req.Content, req.Sources)
 	if err != nil {
 		if err == mongo.ErrNoDocuments {
-			c.JSON(http.StatusForbidden, gin.H{"error": "you can only edit your own research"})
+			respondError(c, http.StatusForbidden, "you can only edit your own research")
 			return
 		}
-		h.logger.Error("failed to update research", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update research"})
+		reqLog(c, h.logger).Error("failed to update research", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to update research")
 		return
 	}
 
@@ -267,32 +267,32 @@ func (h *ResearchHandler) Vote(c *gin.Context) {
 	policyIDStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(policyIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	researchIDStr := c.Param("researchId")
 	researchID, err := bson.ObjectIDFromHex(researchIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid research id"})
+		respondError(c, http.StatusBadRequest, "invalid research id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	// Look up research to prevent self-voting
 	research, err := h.research.GetByID(c, policyID, researchID, nil)
 	if err != nil || research == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "research not found"})
+		respondError(c, http.StatusNotFound, "research not found")
 		return
 	}
 	if userID == research.AuthorID {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "cannot vote on your own research"})
+		respondError(c, http.StatusBadRequest, "cannot vote on your own research")
 		return
 	}
 
@@ -301,7 +301,7 @@ func (h *ResearchHandler) Vote(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -312,14 +312,14 @@ func (h *ResearchHandler) Vote(c *gin.Context) {
 	case "down":
 		value = -1
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "type must be \"up\" or \"down\""})
+		respondError(c, http.StatusBadRequest, "type must be \"up\" or \"down\"")
 		return
 	}
 
 	newValue, err := h.research.ToggleVote(c, userID, researchID, value)
 	if err != nil {
-		h.logger.Error("failed to vote on research", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record vote"})
+		reqLog(c, h.logger).Error("failed to vote on research", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to record vote")
 		return
 	}
 

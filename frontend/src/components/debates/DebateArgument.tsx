@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { useAuth, getAccessToken } from '../../hooks/useAuth'
 import { UserBadge, VoteButtons } from '../ui'
 import type { Argument, FlagReason } from '../../types/debates'
-import { relativeTime } from '../../utils/time'
+import { relativeTime } from '../../formatting/dates'
 import styles from './DebateArgument.module.css'
 
 const FLAG_REASONS: { value: FlagReason; label: string }[] = [

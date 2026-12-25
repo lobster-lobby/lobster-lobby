@@ -47,12 +47,12 @@ func (h *CampaignCommentHandler) List(c *gin.Context) {
 
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
@@ -63,8 +63,8 @@ func (h *CampaignCommentHandler) List(c *gin.Context) {
 
 	comments, err := h.comments.ListByCampaign(c, opts)
 	if err != nil {
-		h.logger.Error("failed to list comments", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list comments"})
+		reqLog(c, h.logger).Error("failed to list comments", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list comments")
 		return
 	}
 
@@ -95,25 +95,25 @@ func (h *CampaignCommentHandler) Create(c *gin.Context) {
 
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	user, err := h.users.FindByID(c, userID)
 	if err != nil || user == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+		respondError(c, http.StatusUnauthorized, "user not found")
 		return
 	}
 
@@ -123,7 +123,7 @@ func (h *CampaignCommentHandler) Create(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -138,48 +138,51 @@ func (h *CampaignCommentHandler) Create(c *gin.Context) {
 	if req.ParentID != nil && *req.ParentID != "" {
 		parentOID, err := bson.ObjectIDFromHex(*req.ParentID)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid parent id"})
+			respondError(c, http.StatusBadRequest, "invalid parent id")
 			return
 		}
 		// Verify parent exists and belongs to same campaign
 		parent, err := h.comments.GetByID(c, *req.ParentID)
 		if err != nil || parent == nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "parent comment not found"})
+			respondError(c, http.StatusNotFound, "parent comment not found")
 			return
 		}
 		if parent.CampaignID != campaign.ID {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "parent comment belongs to different campaign"})
+			respondError(c, http.StatusBadRequest, "parent comment belongs to different campaign")
 			return
 		}
 		// Enforce single level of nesting - cannot reply to a reply
 		if parent.ParentID != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "cannot reply to a reply"})
+			respondError(c, http.StatusBadRequest, "cannot reply to a reply")
 			return
 		}
 		comment.ParentID = &parentOID
 	}
 
 	if err := comment.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if err := h.comments.Create(c, comment); err != nil {
-		h.logger.Error("failed to create comment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create comment"})
+		reqLog(c, h.logger).Error("failed to create comment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create comment")
 		return
 	}
 
 	// Update campaign comment count asynchronously
+	log := reqLog(c, h.logger)
 	campaignID := campaign.ID.Hex()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		count, err := h.comments.CountByCampaign(ctx, campaignID)
 		if err == nil {
-			h.campaigns.Update(ctx, campaignID, bson.M{
+			if _, err := h.campaigns.Update(ctx, campaignID, bson.M{
 				"metrics.commentCount": int(count),
-			})
+			}); err != nil {
+				log.Warn("failed to update campaign comment count", zap.Error(err))
+			}
 		}
 	}()
 
@@ -193,7 +196,7 @@ func (h *CampaignCommentHandler) Create(c *gin.Context) {
 				Description: user.Username + " commented on the campaign",
 			}
 			if err := h.activities.Create(context.Background(), activity); err != nil {
-				h.logger.Warn("failed to record comment activity", zap.Error(err))
+				log.Warn("failed to record comment activity", zap.Error(err))
 			}
 		}()
 	}
@@ -209,33 +212,37 @@ func (h *CampaignCommentHandler) Update(c *gin.Context) {
 	// Resolve campaign to verify comment belongs to it
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil || campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	comment, err := h.comments.GetByID(c, commentID)
 	if err != nil {
-		h.logger.Error("failed to get comment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get comment"})
+		reqLog(c, h.logger).Error("failed to get comment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get comment")
 		return
 	}
 	if comment == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "comment not found"})
+		respondError(c, http.StatusNotFound, "comment not found")
 		return
 	}
 
 	// Verify comment belongs to this campaign
 	if comment.CampaignID != campaign.ID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "comment not found"})
+		respondError(c, http.StatusNotFound, "comment not found")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
-	userID, _ := bson.ObjectIDFromHex(userIDStr.(string))
+	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
+	if err != nil {
+		respondError(c, http.StatusUnauthorized, "invalid user id")
+		return
+	}
 
 	// Only owner can edit
 	if comment.AuthorID != userID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you can only edit your own comments"})
+		respondError(c, http.StatusForbidden, "you can only edit your own comments")
 		return
 	}
 
@@ -244,17 +251,17 @@ func (h *CampaignCommentHandler) Update(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Body == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "no updates provided"})
+		respondError(c, http.StatusBadRequest, "no updates provided")
 		return
 	}
 
 	if len(*req.Body) < 1 || len(*req.Body) > 2000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "body must be between 1 and 2000 characters"})
+		respondError(c, http.StatusBadRequest, "body must be between 1 and 2000 characters")
 		return
 	}
 
@@ -262,8 +269,8 @@ func (h *CampaignCommentHandler) Update(c *gin.Context) {
 
 	updatedComment, err := h.comments.Update(c, commentID, updates)
 	if err != nil {
-		h.logger.Error("failed to update comment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update comment"})
+		reqLog(c, h.logger).Error("failed to update comment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to update comment")
 		return
 	}
 
@@ -277,61 +284,60 @@ func (h *CampaignCommentHandler) Delete(c *gin.Context) {
 
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil || campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	comment, err := h.comments.GetByID(c, commentID)
 	if err != nil {
-		h.logger.Error("failed to get comment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get comment"})
+		reqLog(c, h.logger).Error("failed to get comment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get comment")
 		return
 	}
 	if comment == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "comment not found"})
+		respondError(c, http.StatusNotFound, "comment not found")
 		return
 	}
 
 	// Verify comment belongs to this campaign
 	if comment.CampaignID != campaign.ID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "comment not found"})
+		respondError(c, http.StatusNotFound, "comment not found")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
-	userID, _ := bson.ObjectIDFromHex(userIDStr.(string))
-
-	// Check authorization: owner or moderator
-	isOwner := comment.AuthorID == userID
-
-	isModerator := false
-	user, err := h.users.FindByID(c, userID)
-	if err == nil && user != nil {
-		isModerator = user.Role == "moderator" || user.Role == "admin"
+	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
+	if err != nil {
+		respondError(c, http.StatusUnauthorized, "invalid user id")
+		return
 	}
 
-	if !isOwner && !isModerator {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you can only delete your own comments"})
+	// Check authorization: owner or moderator
+	if comment.AuthorID != userID && !isModeratorOrAdmin(c, h.users, userID) {
+		respondError(c, http.StatusForbidden, "you can only delete your own comments")
 		return
 	}
 
 	if err := h.comments.Delete(c, commentID); err != nil {
-		h.logger.Error("failed to delete comment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete comment"})
+		reqLog(c, h.logger).Error("failed to delete comment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to delete comment")
 		return
 	}
 
 	// Update campaign comment count asynchronously
 	// Use background context since request context may be cancelled after response
+	log := reqLog(c, h.logger)
 	campaignID := campaign.ID.Hex()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		count, err := h.comments.CountByCampaign(ctx, campaignID)
 		if err == nil {
-			h.campaigns.Update(ctx, campaignID, bson.M{
+			if _, err := h.campaigns.Update(ctx, campaignID, bson.M{
 				"metrics.commentCount": int(count),
-			})
+			}); err != nil {
+				log.Warn("failed to update campaign comment count", zap.Error(err))
+			}
 		}
 	}()
 
@@ -345,47 +351,40 @@ func (h *CampaignCommentHandler) TogglePin(c *gin.Context) {
 
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil || campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	comment, err := h.comments.GetByID(c, commentID)
 	if err != nil {
-		h.logger.Error("failed to get comment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get comment"})
+		reqLog(c, h.logger).Error("failed to get comment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get comment")
 		return
 	}
 	if comment == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "comment not found"})
+		respondError(c, http.StatusNotFound, "comment not found")
 		return
 	}
 
 	if comment.CampaignID != campaign.ID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "comment not found"})
+		respondError(c, http.StatusNotFound, "comment not found")
 		return
 	}
 
 	// Only campaign creator or admin can pin
 	userIDStr, exists := c.Get(middleware.ContextUserID)
 	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+		respondError(c, http.StatusUnauthorized, "authentication required")
 		return
 	}
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
-	isCreator := campaign.CreatedBy == userID
-	isAdmin := false
-	user, err := h.users.FindByID(c, userID)
-	if err == nil && user != nil {
-		isAdmin = user.Role == "admin"
-	}
-
-	if !isCreator && !isAdmin {
-		c.JSON(http.StatusForbidden, gin.H{"error": "only the campaign creator or an admin can pin comments"})
+	if campaign.CreatedBy != userID && !isAdminUser(c, h.users, userID) {
+		respondError(c, http.StatusForbidden, "only the campaign creator or an admin can pin comments")
 		return
 	}
 
@@ -393,20 +392,20 @@ func (h *CampaignCommentHandler) TogglePin(c *gin.Context) {
 	if !comment.Pinned {
 		pinnedCount, err := h.comments.CountPinnedByCampaign(c, campaign.ID.Hex())
 		if err != nil {
-			h.logger.Error("failed to count pinned comments", zap.Error(err))
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to toggle pin"})
+			reqLog(c, h.logger).Error("failed to count pinned comments", zap.Error(err))
+			respondError(c, http.StatusInternalServerError, "failed to toggle pin")
 			return
 		}
 		if pinnedCount >= 3 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "maximum of 3 pinned comments per campaign"})
+			respondError(c, http.StatusBadRequest, "maximum of 3 pinned comments per campaign")
 			return
 		}
 	}
 
 	updatedComment, err := h.comments.Update(c, commentID, bson.M{"pinned": !comment.Pinned})
 	if err != nil {
-		h.logger.Error("failed to toggle pin", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to toggle pin"})
+		reqLog(c, h.logger).Error("failed to toggle pin", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to toggle pin")
 		return
 	}
 
@@ -421,24 +420,24 @@ func (h *CampaignCommentHandler) Vote(c *gin.Context) {
 	// Resolve campaign to verify comment belongs to it
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil || campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	comment, err := h.comments.GetByID(c, commentID)
 	if err != nil {
-		h.logger.Error("failed to get comment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get comment"})
+		reqLog(c, h.logger).Error("failed to get comment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get comment")
 		return
 	}
 	if comment == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "comment not found"})
+		respondError(c, http.StatusNotFound, "comment not found")
 		return
 	}
 
 	// Verify comment belongs to this campaign
 	if comment.CampaignID != campaign.ID {
-		c.JSON(http.StatusNotFound, gin.H{"error": "comment not found"})
+		respondError(c, http.StatusNotFound, "comment not found")
 		return
 	}
 
@@ -449,24 +448,28 @@ func (h *CampaignCommentHandler) Vote(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Value != 1 && req.Value != -1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "value must be 1 or -1"})
+		respondError(c, http.StatusBadRequest, "value must be 1 or -1")
 		return
 	}
 
 	newVote, err := h.comments.ToggleVote(c, commentID, userIDStr.(string), req.Value)
 	if err != nil {
-		h.logger.Error("failed to toggle vote", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to vote"})
+		reqLog(c, h.logger).Error("failed to toggle vote", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to vote")
 		return
 	}
 
 	// Get updated comment
-	updatedComment, _ := h.comments.GetByID(c, commentID)
+	updatedComment, err := h.comments.GetByID(c, commentID)
+	if err != nil {
+		reqLog(c, h.logger).Warn("failed to reload comment after vote", zap.Error(err))
+		updatedComment = comment
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"comment":  updatedComment,

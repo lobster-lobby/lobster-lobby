@@ -80,7 +80,7 @@ func (r *ActivityRepository) GetRecentActivity(ctx context.Context, userID bson.
 		"status":    bson.M{"$ne": "archived"},
 	}, findOpts)
 	if err == nil {
-		defer cursor.Close(ctx)
+		defer closeCursor(ctx, cursor)
 		for cursor.Next(ctx) {
 			var doc struct {
 				ID        bson.ObjectID `bson:"_id"`
@@ -107,7 +107,7 @@ func (r *ActivityRepository) GetRecentActivity(ctx context.Context, userID bson.
 
 	cursor, err = commentColl.Find(ctx, bson.M{"authorId": userID}, commentOpts)
 	if err == nil {
-		defer cursor.Close(ctx)
+		defer closeCursor(ctx, cursor)
 		for cursor.Next(ctx) {
 			var doc struct {
 				PolicyID  bson.ObjectID `bson:"policyId"`
@@ -132,7 +132,7 @@ func (r *ActivityRepository) GetRecentActivity(ctx context.Context, userID bson.
 
 	cursor, err = researchColl.Find(ctx, bson.M{"submittedBy": userID}, researchOpts)
 	if err == nil {
-		defer cursor.Close(ctx)
+		defer closeCursor(ctx, cursor)
 		for cursor.Next(ctx) {
 			var doc struct {
 				PolicyID  bson.ObjectID `bson:"policyId"`

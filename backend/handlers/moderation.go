@@ -43,8 +43,8 @@ func NewModerationHandler(debates *repository.DebateRepository, users *repositor
 func (h *ModerationHandler) GetQueue(c *gin.Context) {
 	flagged, err := h.debates.GetFlaggedArguments(c)
 	if err != nil {
-		h.logger.Error("failed to get moderation queue", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get moderation queue"})
+		reqLog(c, h.logger).Error("failed to get moderation queue", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get moderation queue")
 		return
 	}
 
@@ -59,7 +59,7 @@ func (h *ModerationHandler) TakeAction(c *gin.Context) {
 	argIDStr := c.Param("id")
 	argID, err := bson.ObjectIDFromHex(argIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid argument id"})
+		respondError(c, http.StatusBadRequest, "invalid argument id")
 		return
 	}
 
@@ -67,47 +67,47 @@ func (h *ModerationHandler) TakeAction(c *gin.Context) {
 		Action string `json:"action"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Action != "approve" && req.Action != "remove" && req.Action != "ban" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "action must be one of: approve, remove, ban"})
+		respondError(c, http.StatusBadRequest, "action must be one of: approve, remove, ban")
 		return
 	}
 
 	argument, err := h.debates.GetArgumentByID(c, argID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "argument not found"})
+		respondError(c, http.StatusNotFound, "argument not found")
 		return
 	}
 
 	switch req.Action {
 	case "approve":
 		if err := h.debates.UnflagArgument(c, argID); err != nil {
-			h.logger.Error("failed to approve argument", zap.Error(err))
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to approve argument"})
+			reqLog(c, h.logger).Error("failed to approve argument", zap.Error(err))
+			respondError(c, http.StatusInternalServerError, "failed to approve argument")
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "argument approved"})
 
 	case "remove":
 		if err := h.debates.DeleteArgument(c, argID); err != nil {
-			h.logger.Error("failed to remove argument", zap.Error(err))
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to remove argument"})
+			reqLog(c, h.logger).Error("failed to remove argument", zap.Error(err))
+			respondError(c, http.StatusInternalServerError, "failed to remove argument")
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "argument removed"})
 
 	case "ban":
 		if err := h.debates.DeleteArgument(c, argID); err != nil {
-			h.logger.Error("failed to remove argument", zap.Error(err))
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to remove argument"})
+			reqLog(c, h.logger).Error("failed to remove argument", zap.Error(err))
+			respondError(c, http.StatusInternalServerError, "failed to remove argument")
 			return
 		}
 		if err := h.debates.BanUser(c, argument.AuthorID); err != nil {
-			h.logger.Error("failed to ban user", zap.Error(err))
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to ban user"})
+			reqLog(c, h.logger).Error("failed to ban user", zap.Error(err))
+			respondError(c, http.StatusInternalServerError, "failed to ban user")
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "argument removed and user banned"})

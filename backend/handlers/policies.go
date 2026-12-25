@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -49,19 +48,19 @@ func (h *PolicyHandler) CheckSimilar(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Title == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
+		respondError(c, http.StatusBadRequest, "title is required")
 		return
 	}
 
 	similar, err := h.searchSvc.FindSimilar(c, req.Title, req.Summary)
 	if err != nil {
-		h.logger.Error("failed to find similar policies", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check for similar policies"})
+		reqLog(c, h.logger).Error("failed to find similar policies", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to check for similar policies")
 		return
 	}
 
@@ -88,14 +87,14 @@ func (h *PolicyHandler) Create(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -104,7 +103,7 @@ func (h *PolicyHandler) Create(c *gin.Context) {
 	if !req.SkipSimilarityCheck {
 		similar, err := h.searchSvc.FindSimilar(c, req.Title, req.Summary)
 		if err != nil {
-			h.logger.Warn("similarity check failed, proceeding with creation", zap.Error(err))
+			reqLog(c, h.logger).Warn("similarity check failed, proceeding with creation", zap.Error(err))
 		} else if len(similar) > 0 {
 			c.JSON(http.StatusOK, gin.H{
 				"similar": similar,
@@ -116,7 +115,7 @@ func (h *PolicyHandler) Create(c *gin.Context) {
 		// When skipping, still fetch similar for auto-linking
 		similar, err := h.searchSvc.FindSimilar(c, req.Title, req.Summary)
 		if err != nil {
-			h.logger.Warn("similarity check for auto-linking failed", zap.Error(err))
+			reqLog(c, h.logger).Warn("similarity check for auto-linking failed", zap.Error(err))
 		} else {
 			similarResults = similar
 		}
@@ -124,8 +123,8 @@ func (h *PolicyHandler) Create(c *gin.Context) {
 
 	slug, err := h.policies.GenerateSlug(c, req.Title)
 	if err != nil {
-		h.logger.Error("failed to generate slug", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate slug"})
+		reqLog(c, h.logger).Error("failed to generate slug", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to generate slug")
 		return
 	}
 
@@ -160,40 +159,41 @@ func (h *PolicyHandler) Create(c *gin.Context) {
 	}
 
 	if err := policy.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if err := h.policies.Create(c, policy); err != nil {
-		h.logger.Error("failed to create policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create policy"})
+		reqLog(c, h.logger).Error("failed to create policy", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create policy")
 		return
 	}
 
+	log := reqLog(c, h.logger)
+	bgCtx := context.WithoutCancel(c.Request.Context())
 	// Auto-link to top similar policy if similarity > 0.6
 	if len(similarResults) > 0 && similarResults[0].Similarity > 0.6 {
 		if linkedID, err := bson.ObjectIDFromHex(similarResults[0].ID); err == nil {
 			go func() {
-				ctx := c.Request.Context()
-				if err := h.policies.AddLinkedPolicy(ctx, policy.ID, linkedID); err != nil {
-					h.logger.Warn("failed to auto-link new policy", zap.Error(err))
+				if err := h.policies.AddLinkedPolicy(bgCtx, policy.ID, linkedID); err != nil {
+					log.Warn("failed to auto-link new policy", zap.Error(err))
 				}
-				if err := h.policies.AddLinkedPolicy(ctx, linkedID, policy.ID); err != nil {
-					h.logger.Warn("failed to auto-link existing policy", zap.Error(err))
+				if err := h.policies.AddLinkedPolicy(bgCtx, linkedID, policy.ID); err != nil {
+					log.Warn("failed to auto-link existing policy", zap.Error(err))
 				}
 			}()
 		}
 	}
 
 	go func() {
-		if err := h.reputationSvc.AwardPoints(c.Request.Context(), userID, models.ActionPolicyCreated, policy.ID.Hex(), "policy"); err != nil {
-			h.logger.Error("failed to award reputation points", zap.Error(err))
+		if err := h.reputationSvc.AwardPoints(bgCtx, userID, models.ActionPolicyCreated, policy.ID.Hex(), "policy"); err != nil {
+			log.Error("failed to award reputation points", zap.Error(err))
 		}
 	}()
 
 	go func() {
-		if err := h.searchSvc.IndexPolicy(c.Request.Context(), policy); err != nil {
-			h.logger.Warn("failed to index policy in search", zap.String("id", policy.ID.Hex()), zap.Error(err))
+		if err := h.searchSvc.IndexPolicy(bgCtx, policy); err != nil {
+			log.Warn("failed to index policy in search", zap.String("id", policy.ID.Hex()), zap.Error(err))
 		}
 	}()
 
@@ -201,8 +201,8 @@ func (h *PolicyHandler) Create(c *gin.Context) {
 }
 
 func (h *PolicyHandler) List(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	perPage, _ := strconv.Atoi(c.DefaultQuery("perPage", "20"))
+	page := parseQueryInt(c, "page", 1)
+	perPage := parseQueryInt(c, "perPage", 20)
 
 	var tags []string
 	if tagsParam := c.Query("tags"); tagsParam != "" {
@@ -222,8 +222,8 @@ func (h *PolicyHandler) List(c *gin.Context) {
 
 	policies, total, err := h.policies.List(c, opts)
 	if err != nil {
-		h.logger.Error("failed to list policies", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list policies"})
+		reqLog(c, h.logger).Error("failed to list policies", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list policies")
 		return
 	}
 
@@ -248,18 +248,22 @@ func (h *PolicyHandler) Get(c *gin.Context) {
 	}
 
 	if err != nil {
-		h.logger.Error("failed to get policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get policy"})
+		reqLog(c, h.logger).Error("failed to get policy", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get policy")
 		return
 	}
 
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 
+	log := reqLog(c, h.logger)
+	bgCtx := context.WithoutCancel(c.Request.Context())
 	go func() {
-		_ = h.policies.IncrementEngagement(c.Request.Context(), policy.ID, "engagement.viewCount")
+		if err := h.policies.IncrementEngagement(bgCtx, policy.ID, "engagement.viewCount"); err != nil {
+			log.Warn("failed to increment policy view count", zap.String("policyId", policy.ID.Hex()), zap.Error(err))
+		}
 	}()
 
 	c.JSON(http.StatusOK, gin.H{"policy": policy})
@@ -269,30 +273,30 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 	idStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to find policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find policy"})
+		reqLog(c, h.logger).Error("failed to find policy", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to find policy")
 		return
 	}
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 
 	if policy.CreatedBy != userID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you can only edit your own policies"})
+		respondError(c, http.StatusForbidden, "you can only edit your own policies")
 		return
 	}
 
@@ -305,7 +309,7 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -313,14 +317,14 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 
 	if req.Title != nil {
 		if len(*req.Title) < 5 || len(*req.Title) > 300 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "title must be between 5 and 300 characters"})
+			respondError(c, http.StatusBadRequest, "title must be between 5 and 300 characters")
 			return
 		}
 		updates["title"] = *req.Title
 		newSlug, err := h.policies.GenerateSlug(c, *req.Title)
 		if err != nil {
-			h.logger.Error("failed to generate slug", zap.Error(err))
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate slug"})
+			reqLog(c, h.logger).Error("failed to generate slug", zap.Error(err))
+			respondError(c, http.StatusInternalServerError, "failed to generate slug")
 			return
 		}
 		updates["slug"] = newSlug
@@ -328,7 +332,7 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 
 	if req.Summary != nil {
 		if len(*req.Summary) < 20 || len(*req.Summary) > 5000 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "summary must be between 20 and 5000 characters"})
+			respondError(c, http.StatusBadRequest, "summary must be between 20 and 5000 characters")
 			return
 		}
 		updates["summary"] = *req.Summary
@@ -336,7 +340,7 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 
 	if req.Tags != nil {
 		if len(req.Tags) > 10 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "tags cannot exceed 10 items"})
+			respondError(c, http.StatusBadRequest, "tags cannot exceed 10 items")
 			return
 		}
 		updates["tags"] = req.Tags
@@ -346,7 +350,7 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 		status := models.PolicyStatus(*req.Status)
 		if status != models.PolicyStatusActive && status != models.PolicyStatusPassed &&
 			status != models.PolicyStatusFailed && status != models.PolicyStatusWithdrawn {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "status must be one of: active, passed, failed, withdrawn"})
+			respondError(c, http.StatusBadRequest, "status must be one of: active, passed, failed, withdrawn")
 			return
 		}
 		updates["status"] = status
@@ -357,21 +361,26 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 	}
 
 	if len(updates) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "no updates provided"})
+		respondError(c, http.StatusBadRequest, "no updates provided")
 		return
 	}
 
 	if err := h.policies.Update(c, policyID, updates); err != nil {
-		h.logger.Error("failed to update policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update policy"})
+		reqLog(c, h.logger).Error("failed to update policy", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to update policy")
 		return
 	}
 
-	updatedPolicy, _ := h.policies.FindByID(c, policyID)
+	updatedPolicy, findErr := h.policies.FindByID(c, policyID)
+	if findErr != nil {
+		reqLog(c, h.logger).Warn("failed to reload updated policy", zap.String("policyId", policyID.Hex()), zap.Error(findErr))
+	}
 	if updatedPolicy != nil {
+		log := reqLog(c, h.logger)
+		bgCtx := context.WithoutCancel(c.Request.Context())
 		go func() {
-			if err := h.searchSvc.IndexPolicy(c.Request.Context(), updatedPolicy); err != nil {
-				h.logger.Warn("failed to re-index policy in search", zap.String("id", policyID.Hex()), zap.Error(err))
+			if err := h.searchSvc.IndexPolicy(bgCtx, updatedPolicy); err != nil {
+				log.Warn("failed to re-index policy in search", zap.String("id", policyID.Hex()), zap.Error(err))
 			}
 		}()
 	}
@@ -382,51 +391,44 @@ func (h *PolicyHandler) Delete(c *gin.Context) {
 	idStr := c.Param("id")
 	policyID, err := bson.ObjectIDFromHex(idStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	policy, err := h.policies.FindByID(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to find policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find policy"})
+		reqLog(c, h.logger).Error("failed to find policy", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to find policy")
 		return
 	}
 	if policy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "policy not found"})
+		respondError(c, http.StatusNotFound, "policy not found")
 		return
 	}
 
-	isOwner := policy.CreatedBy == userID
-
-	isModerator := false
-	user, err := h.users.FindByID(c, userID)
-	if err == nil && user != nil {
-		isModerator = user.Role == "moderator" || user.Role == "admin"
-	}
-
-	if !isOwner && !isModerator {
-		c.JSON(http.StatusForbidden, gin.H{"error": "you can only delete your own policies"})
+	if policy.CreatedBy != userID && !isModeratorOrAdmin(c, h.users, userID) {
+		respondError(c, http.StatusForbidden, "you can only delete your own policies")
 		return
 	}
 
 	if err := h.policies.Delete(c, policyID); err != nil {
-		h.logger.Error("failed to delete policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete policy"})
+		reqLog(c, h.logger).Error("failed to delete policy", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to delete policy")
 		return
 	}
 
 	if h.searchSvc != nil {
+		log := reqLog(c, h.logger)
 		go func() {
 			if err := h.searchSvc.RemovePolicy(context.Background(), policyID.Hex()); err != nil {
-				h.logger.Warn("failed to remove policy from search", zap.String("id", policyID.Hex()), zap.Error(err))
+				log.Warn("failed to remove policy from search", zap.String("id", policyID.Hex()), zap.Error(err))
 			}
 		}()
 	}
@@ -438,25 +440,25 @@ func (h *PolicyHandler) CreateAmendment(c *gin.Context) {
 	parentIDStr := c.Param("id")
 	parentID, err := bson.ObjectIDFromHex(parentIDStr)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	parentPolicy, err := h.policies.FindByID(c, parentID)
 	if err != nil {
-		h.logger.Error("failed to find parent policy", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to find parent policy"})
+		reqLog(c, h.logger).Error("failed to find parent policy", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to find parent policy")
 		return
 	}
 	if parentPolicy == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "parent policy not found"})
+		respondError(c, http.StatusNotFound, "parent policy not found")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -470,7 +472,7 @@ func (h *PolicyHandler) CreateAmendment(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -482,8 +484,8 @@ func (h *PolicyHandler) CreateAmendment(c *gin.Context) {
 
 	slug, err := h.policies.GenerateSlug(c, req.Title)
 	if err != nil {
-		h.logger.Error("failed to generate slug", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate slug"})
+		reqLog(c, h.logger).Error("failed to generate slug", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to generate slug")
 		return
 	}
 
@@ -510,33 +512,34 @@ func (h *PolicyHandler) CreateAmendment(c *gin.Context) {
 	}
 
 	if err := amendment.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if err := h.policies.Create(c, amendment); err != nil {
-		h.logger.Error("failed to create amendment", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create amendment"})
+		reqLog(c, h.logger).Error("failed to create amendment", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create amendment")
 		return
 	}
 
+	log := reqLog(c, h.logger)
+	bgCtx := context.WithoutCancel(c.Request.Context())
 	// Bidirectional link: add amendment to parent's linkedPolicies
 	go func() {
-		ctx := c.Request.Context()
-		if err := h.policies.AddLinkedPolicy(ctx, parentID, amendment.ID); err != nil {
-			h.logger.Warn("failed to link amendment to parent", zap.Error(err))
+		if err := h.policies.AddLinkedPolicy(bgCtx, parentID, amendment.ID); err != nil {
+			log.Warn("failed to link amendment to parent", zap.Error(err))
 		}
 	}()
 
 	go func() {
-		if err := h.reputationSvc.AwardPoints(c.Request.Context(), userID, models.ActionPolicyCreated, amendment.ID.Hex(), "policy"); err != nil {
-			h.logger.Error("failed to award reputation points", zap.Error(err))
+		if err := h.reputationSvc.AwardPoints(bgCtx, userID, models.ActionPolicyCreated, amendment.ID.Hex(), "policy"); err != nil {
+			log.Error("failed to award reputation points", zap.Error(err))
 		}
 	}()
 
 	go func() {
-		if err := h.searchSvc.IndexPolicy(c.Request.Context(), amendment); err != nil {
-			h.logger.Warn("failed to index amendment in search", zap.String("id", amendment.ID.Hex()), zap.Error(err))
+		if err := h.searchSvc.IndexPolicy(bgCtx, amendment); err != nil {
+			log.Warn("failed to index amendment in search", zap.String("id", amendment.ID.Hex()), zap.Error(err))
 		}
 	}()
 

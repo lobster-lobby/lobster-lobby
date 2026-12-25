@@ -72,7 +72,7 @@ func (r *CampaignActivityRepository) ListByCampaign(ctx context.Context, opts Ca
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var activities []models.CampaignActivity
 	if err := cursor.All(ctx, &activities); err != nil {
@@ -102,7 +102,7 @@ func (r *CampaignActivityRepository) CountUniqueUsers(ctx context.Context, campa
 	if err != nil {
 		return 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var result []struct {
 		Count int `bson:"count"`

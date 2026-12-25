@@ -33,19 +33,19 @@ func (h *CampaignEventHandler) List(c *gin.Context) {
 
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	events, err := h.events.ListByCampaign(c, campaign.ID.Hex())
 	if err != nil {
-		h.logger.Error("failed to list events", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list events"})
+		reqLog(c, h.logger).Error("failed to list events", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list events")
 		return
 	}
 
@@ -58,28 +58,28 @@ func (h *CampaignEventHandler) GetActivity(c *gin.Context) {
 
 	campaign, err := ResolveCampaign(c, h.campaigns, idOrSlug)
 	if err != nil {
-		h.logger.Error("failed to get campaign", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get campaign"})
+		reqLog(c, h.logger).Error("failed to get campaign", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get campaign")
 		return
 	}
 	if campaign == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "campaign not found"})
+		respondError(c, http.StatusNotFound, "campaign not found")
 		return
 	}
 
 	// Get daily activity for last 30 days
 	dailyActivity, err := h.events.GetActivityByDay(c, campaign.ID.Hex(), 30)
 	if err != nil {
-		h.logger.Error("failed to get activity", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get activity"})
+		reqLog(c, h.logger).Error("failed to get activity", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get activity")
 		return
 	}
 
 	// Get recent events for feed
 	recentEvents, err := h.events.GetRecentEvents(c, campaign.ID.Hex(), 10)
 	if err != nil {
-		h.logger.Error("failed to get recent events", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get recent events"})
+		reqLog(c, h.logger).Error("failed to get recent events", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to get recent events")
 		return
 	}
 

@@ -35,14 +35,14 @@ func NewPollsHandler(polls PollStore, users UserFinder, logger *zap.Logger) *Pol
 func (h *PollsHandler) ListByPolicy(c *gin.Context) {
 	policyID, err := bson.ObjectIDFromHex(c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	polls, err := h.polls.ListByPolicy(c, policyID)
 	if err != nil {
-		h.logger.Error("failed to list polls", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list polls"})
+		reqLog(c, h.logger).Error("failed to list polls", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to list polls")
 		return
 	}
 
@@ -52,14 +52,14 @@ func (h *PollsHandler) ListByPolicy(c *gin.Context) {
 func (h *PollsHandler) Create(c *gin.Context) {
 	policyID, err := bson.ObjectIDFromHex(c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid policy id"})
+		respondError(c, http.StatusBadRequest, "invalid policy id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -71,31 +71,31 @@ func (h *PollsHandler) Create(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	if req.Question == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "question is required"})
+		respondError(c, http.StatusBadRequest, "question is required")
 		return
 	}
 	if len(req.Question) > 280 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "question exceeds 280 characters"})
+		respondError(c, http.StatusBadRequest, "question exceeds 280 characters")
 		return
 	}
 	if len(req.Options) < 2 || len(req.Options) > 6 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "polls require 2-6 options"})
+		respondError(c, http.StatusBadRequest, "polls require 2-6 options")
 		return
 	}
 
 	options := make([]models.PollOption, len(req.Options))
 	for i, text := range req.Options {
 		if text == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "option text cannot be empty"})
+			respondError(c, http.StatusBadRequest, "option text cannot be empty")
 			return
 		}
 		if len(text) > 200 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "option text exceeds 200 characters"})
+			respondError(c, http.StatusBadRequest, "option text exceeds 200 characters")
 			return
 		}
 		options[i] = models.PollOption{Text: text}
@@ -118,8 +118,8 @@ func (h *PollsHandler) Create(c *gin.Context) {
 
 	created, err := h.polls.Create(c, poll)
 	if err != nil {
-		h.logger.Error("failed to create poll", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create poll"})
+		reqLog(c, h.logger).Error("failed to create poll", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to create poll")
 		return
 	}
 
@@ -129,14 +129,14 @@ func (h *PollsHandler) Create(c *gin.Context) {
 func (h *PollsHandler) Vote(c *gin.Context) {
 	pollID, err := bson.ObjectIDFromHex(c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid poll id"})
+		respondError(c, http.StatusBadRequest, "invalid poll id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
@@ -144,29 +144,29 @@ func (h *PollsHandler) Vote(c *gin.Context) {
 		OptionIDs []string `json:"optionIds"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	if len(req.OptionIDs) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "at least one option is required"})
+		respondError(c, http.StatusBadRequest, "at least one option is required")
 		return
 	}
 
 	poll, err := h.polls.GetByID(c, pollID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "poll not found"})
+		respondError(c, http.StatusNotFound, "poll not found")
 		return
 	}
 	if poll.Status == "closed" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "poll is closed"})
+		respondError(c, http.StatusBadRequest, "poll is closed")
 		return
 	}
 	if poll.EndsAt != nil && time.Now().After(*poll.EndsAt) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "poll has ended"})
+		respondError(c, http.StatusBadRequest, "poll has ended")
 		return
 	}
 	if !poll.MultiSelect && len(req.OptionIDs) > 1 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "this poll only allows a single selection"})
+		respondError(c, http.StatusBadRequest, "this poll only allows a single selection")
 		return
 	}
 
@@ -174,7 +174,7 @@ func (h *PollsHandler) Vote(c *gin.Context) {
 	for _, idStr := range req.OptionIDs {
 		oid, err := bson.ObjectIDFromHex(idStr)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid option id: " + idStr})
+			respondError(c, http.StatusBadRequest, "invalid option id: "+idStr)
 			return
 		}
 		found := false
@@ -185,7 +185,7 @@ func (h *PollsHandler) Vote(c *gin.Context) {
 			}
 		}
 		if !found {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "option not found in poll"})
+			respondError(c, http.StatusBadRequest, "option not found in poll")
 			return
 		}
 		optionIDs = append(optionIDs, oid)
@@ -193,8 +193,8 @@ func (h *PollsHandler) Vote(c *gin.Context) {
 
 	updated, err := h.polls.Vote(c, pollID, userID, optionIDs)
 	if err != nil {
-		h.logger.Error("failed to vote on poll", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to record vote"})
+		reqLog(c, h.logger).Error("failed to vote on poll", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to record vote")
 		return
 	}
 
@@ -204,37 +204,31 @@ func (h *PollsHandler) Vote(c *gin.Context) {
 func (h *PollsHandler) Delete(c *gin.Context) {
 	pollID, err := bson.ObjectIDFromHex(c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid poll id"})
+		respondError(c, http.StatusBadRequest, "invalid poll id")
 		return
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		respondError(c, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
 	poll, err := h.polls.GetByID(c, pollID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "poll not found"})
+		respondError(c, http.StatusNotFound, "poll not found")
 		return
 	}
 
-	// Check if user is admin
-	isAdmin := false
-	if user, err := h.users.FindByID(c, userID); err == nil && user != nil {
-		isAdmin = user.Role == "admin"
-	}
-
-	if poll.AuthorID != userID && !isAdmin {
-		c.JSON(http.StatusForbidden, gin.H{"error": "only the poll author or an admin can delete this poll"})
+	if poll.AuthorID != userID && !isAdminUser(c, h.users, userID) {
+		respondError(c, http.StatusForbidden, "only the poll author or an admin can delete this poll")
 		return
 	}
 
 	if err := h.polls.Delete(c, pollID); err != nil {
-		h.logger.Error("failed to delete poll", zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete poll"})
+		reqLog(c, h.logger).Error("failed to delete poll", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to delete poll")
 		return
 	}
 

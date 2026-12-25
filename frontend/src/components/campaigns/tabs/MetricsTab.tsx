@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Spinner } from '../../ui'
 import type { CampaignActivityResponse, CampaignEvent, DailyActivity } from '../../../types/campaign'
 import { EVENT_TYPE_CONFIG } from '../../../types/campaign'
-import { relativeTime } from '../../../utils/time'
+import { relativeTime } from '../../../formatting/dates'
 import styles from './MetricsTab.module.css'
 
 interface MetricsTabProps {

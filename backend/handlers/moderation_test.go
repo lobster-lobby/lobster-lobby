@@ -78,7 +78,10 @@ func adminContext(w *httptest.ResponseRecorder) *gin.Context {
 }
 
 func jsonBody(v any) *bytes.Buffer {
-	b, _ := json.Marshal(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
 	return bytes.NewBuffer(b)
 }
 
@@ -107,7 +110,9 @@ func TestGetQueue_ReturnsFlaggedArguments(t *testing.T) {
 		t.Fatalf("expected 200, got %d", w.Code)
 	}
 	var resp map[string]any
-	json.NewDecoder(w.Body).Decode(&resp)
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
 	queue, ok := resp["queue"].([]any)
 	if !ok || len(queue) != 1 {
 		t.Fatalf("expected 1 item in queue, got %v", resp["queue"])
@@ -127,7 +132,9 @@ func TestGetQueue_EmptyQueue(t *testing.T) {
 		t.Fatalf("expected 200, got %d", w.Code)
 	}
 	var resp map[string]any
-	json.NewDecoder(w.Body).Decode(&resp)
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
 	queue := resp["queue"].([]any)
 	if len(queue) != 0 {
 		t.Fatalf("expected empty queue")
@@ -322,7 +329,11 @@ func (h *flagHandler) FlagArgument(c *gin.Context) {
 	}
 
 	userIDStr, _ := c.Get(middleware.ContextUserID)
-	userID, _ := bson.ObjectIDFromHex(userIDStr.(string))
+	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user id"})
+		return
+	}
 
 	argument, err := h.store.GetArgumentByID(c, argID)
 	if err != nil {
@@ -367,7 +378,10 @@ func (h *flagHandler) FlagArgument(c *gin.Context) {
 
 	count, err := h.store.GetFlagCount(c, argID)
 	if err == nil && count >= 3 {
-		_ = h.store.UpdateArgumentFlagged(c, argID, true, int(count))
+		if err := h.store.UpdateArgumentFlagged(c, argID, true, int(count)); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update flag status"})
+			return
+		}
 	}
 
 	c.JSON(http.StatusCreated, gin.H{"flag": flag})
