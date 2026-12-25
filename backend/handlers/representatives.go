@@ -60,7 +60,7 @@ func (h *RepresentativeHandler) List(c *gin.Context) {
 		}
 		officials, err := h.civic.LookupByAddress(c, address)
 		if err != nil {
-			reqLog(c, h.logger).Error("failed to lookup representatives by address", zap.Error(err))
+			reqLog(c, h.logger).Error("failed to lookup representatives by address", safeLogError(err))
 			respondError(c, http.StatusInternalServerError, "failed to lookup representatives")
 			return
 		}

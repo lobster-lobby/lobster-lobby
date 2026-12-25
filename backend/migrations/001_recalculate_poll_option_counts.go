@@ -31,6 +31,9 @@ func recalculatePollOptionCountsMigration() Migration {
 	}
 }
 
+// recalculatePollOptionCounts assumes single-process startup: the service stops
+// the previous instance and runs migrations before listening for HTTP traffic,
+// so no concurrent votes arrive between reading poll_votes and writing polls.
 func recalculatePollOptionCounts(ctx context.Context, db *mongo.Database) (err error) {
 	pollsColl := db.Collection("polls")
 	votesColl := db.Collection("poll_votes")

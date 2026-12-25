@@ -175,7 +175,7 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 	}
 
 	if err := h.users.Update(c, userID, username, email, displayName, req.Bio); err != nil {
-		reqLog(c, zap.L()).Error("failed to update user profile", zap.String("userId", userID.Hex()), zap.Error(err))
+		reqLog(c, zap.L()).Error("failed to update user profile", zap.String("userId", userID.Hex()), safeLogError(err))
 		respondError(c, http.StatusInternalServerError, "failed to update profile")
 		return
 	}

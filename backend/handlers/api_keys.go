@@ -72,7 +72,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 	}
 
 	if err := h.keys.Create(c, apiKey); err != nil {
-		reqLog(c, zap.L()).Error("failed to create API key", zap.Error(err))
+		reqLog(c, zap.L()).Error("failed to create API key", safeLogError(err))
 		respondError(c, http.StatusInternalServerError, "failed to create API key")
 		return
 	}

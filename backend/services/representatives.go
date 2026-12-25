@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -85,12 +86,12 @@ func (s *RepresentativeService) LookupByAddress(ctx context.Context, address str
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, fmt.Errorf("failed to create request: %w", sanitizeURLError(err))
 	}
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to call Civic API: %w", err)
+		return nil, fmt.Errorf("failed to call Civic API: %w", sanitizeURLError(err))
 	}
 	// Best-effort close of HTTP response body; read/decode errors are handled below.
 	defer func() {
@@ -110,6 +111,19 @@ func (s *RepresentativeService) LookupByAddress(ctx context.Context, address str
 	}
 
 	return s.flattenCivicResponse(civicResp), nil
+}
+
+// sanitizeURLError unwraps *url.Error so request URLs (which contain the
+// visitor's address and the Civic API key) never appear in error strings or logs.
+func sanitizeURLError(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		if urlErr.Err != nil {
+			return urlErr.Err
+		}
+		return errors.New("request failed")
+	}
+	return err
 }
 
 func (s *RepresentativeService) flattenCivicResponse(resp civicResponse) []models.CivicOfficial {

@@ -142,14 +142,14 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	if err := h.users.Create(c, user); err != nil {
-		h.log(c).Error("failed to create user", zap.Error(err))
+		h.log(c).Error("failed to create user", safeLogError(err))
 		respondError(c, http.StatusInternalServerError, "failed to create user")
 		return
 	}
 
 	access, err := h.issueTokenPair(c, user)
 	if err != nil {
-		h.log(c).Error("failed to issue tokens after registration", zap.Error(err))
+		h.log(c).Error("failed to issue tokens after registration", safeLogError(err))
 		respondError(c, http.StatusInternalServerError, "failed to issue tokens")
 		return
 	}
@@ -210,7 +210,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 	access, err := h.issueTokenPair(c, user)
 	if err != nil {
-		h.log(c).Error("failed to issue tokens after login", zap.Error(err))
+		h.log(c).Error("failed to issue tokens after login", safeLogError(err))
 		respondError(c, http.StatusInternalServerError, "failed to issue tokens")
 		return
 	}
@@ -253,7 +253,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 
 	access, err := h.issueTokenPair(c, user)
 	if err != nil {
-		h.log(c).Error("failed to issue tokens during refresh", zap.Error(err))
+		h.log(c).Error("failed to issue tokens during refresh", safeLogError(err))
 		respondError(c, http.StatusInternalServerError, "failed to issue tokens")
 		return
 	}
