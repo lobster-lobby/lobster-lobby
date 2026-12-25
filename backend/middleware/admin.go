@@ -1,17 +1,23 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
-	"github.com/lobster-lobby/lobster-lobby/repository"
+	"github.com/lobster-lobby/lobster-lobby/models"
 )
+
+// AdminUserStore abstracts user lookup for admin middleware testability.
+type AdminUserStore interface {
+	FindByID(ctx context.Context, id bson.ObjectID) (*models.User, error)
+}
 
 // RequireAdmin aborts with 403 if the authenticated user is not an admin.
 // Must be used after RequireAuth (relies on ContextUserID being set).
-func RequireAdmin(users *repository.UserRepository) gin.HandlerFunc {
+func RequireAdmin(users AdminUserStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userIDStr, exists := c.Get(ContextUserID)
 		if !exists {

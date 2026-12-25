@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -9,16 +10,27 @@ import (
 
 	"github.com/lobster-lobby/lobster-lobby/middleware"
 	"github.com/lobster-lobby/lobster-lobby/models"
-	"github.com/lobster-lobby/lobster-lobby/repository"
 )
 
+// DraftStore abstracts draft persistence for DraftsHandler testability.
+type DraftStore interface {
+	Create(ctx context.Context, draft *models.Draft) (*models.Draft, error)
+	ListByPolicy(ctx context.Context, policyID bson.ObjectID, sort string) ([]models.Draft, error)
+	GetByID(ctx context.Context, id bson.ObjectID) (*models.Draft, error)
+	Update(ctx context.Context, id bson.ObjectID, title, content, category, status string) (*models.Draft, error)
+	Archive(ctx context.Context, id bson.ObjectID) error
+	ToggleEndorsement(ctx context.Context, draftID, userID bson.ObjectID) (bool, error)
+	ListComments(ctx context.Context, draftID bson.ObjectID) ([]models.DraftComment, error)
+	AddComment(ctx context.Context, comment *models.DraftComment) (*models.DraftComment, error)
+}
+
 type DraftsHandler struct {
-	drafts *repository.DraftRepository
-	users  *repository.UserRepository
+	drafts DraftStore
+	users  UserFinder
 	logger *zap.Logger
 }
 
-func NewDraftsHandler(drafts *repository.DraftRepository, users *repository.UserRepository, logger *zap.Logger) *DraftsHandler {
+func NewDraftsHandler(drafts DraftStore, users UserFinder, logger *zap.Logger) *DraftsHandler {
 	return &DraftsHandler{drafts: drafts, users: users, logger: logger}
 }
 

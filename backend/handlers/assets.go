@@ -84,7 +84,7 @@ type AssetCampaignStore interface {
 type AssetHandler struct {
 	assets     AssetStore
 	campaigns  AssetCampaignStore
-	users      *repository.UserRepository
+	users      UserFinder
 	events     *repository.CampaignEventRepository
 	activities *repository.CampaignActivityRepository
 	logger     *zap.Logger
@@ -94,7 +94,7 @@ type AssetHandler struct {
 func NewAssetHandler(
 	assets AssetStore,
 	campaigns AssetCampaignStore,
-	users *repository.UserRepository,
+	users UserFinder,
 	events *repository.CampaignEventRepository,
 	activities *repository.CampaignActivityRepository,
 	logger *zap.Logger,

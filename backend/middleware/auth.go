@@ -1,15 +1,23 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
-	"github.com/lobster-lobby/lobster-lobby/repository"
+	"github.com/lobster-lobby/lobster-lobby/models"
 	"github.com/lobster-lobby/lobster-lobby/services"
 )
+
+// APIKeyStore abstracts API key persistence for auth middleware testability.
+type APIKeyStore interface {
+	FindByPrefix(ctx context.Context, prefix string) (*models.APIKey, error)
+	UpdateLastUsed(ctx context.Context, id bson.ObjectID) error
+}
 
 const (
 	ContextUserID   = "userID"
@@ -18,7 +26,7 @@ const (
 
 const lastUsedDebounce = 1 * time.Minute
 
-func RequireAuth(jwtSvc *services.JWTService, apiKeyRepo *repository.APIKeyRepository, apiKeySvc *services.APIKeyService) gin.HandlerFunc {
+func RequireAuth(jwtSvc *services.JWTService, apiKeyRepo APIKeyStore, apiKeySvc *services.APIKeyService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if tryAPIKeyAuth(c, apiKeyRepo, apiKeySvc) {
 			c.Next()
@@ -37,7 +45,7 @@ func RequireAuth(jwtSvc *services.JWTService, apiKeyRepo *repository.APIKeyRepos
 	}
 }
 
-func OptionalAuth(jwtSvc *services.JWTService, apiKeyRepo *repository.APIKeyRepository, apiKeySvc *services.APIKeyService) gin.HandlerFunc {
+func OptionalAuth(jwtSvc *services.JWTService, apiKeyRepo APIKeyStore, apiKeySvc *services.APIKeyService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if tryAPIKeyAuth(c, apiKeyRepo, apiKeySvc) {
 			c.Next()
@@ -54,7 +62,10 @@ func OptionalAuth(jwtSvc *services.JWTService, apiKeyRepo *repository.APIKeyRepo
 	}
 }
 
-func tryAPIKeyAuth(c *gin.Context, apiKeyRepo *repository.APIKeyRepository, apiKeySvc *services.APIKeyService) bool {
+func tryAPIKeyAuth(c *gin.Context, apiKeyRepo APIKeyStore, apiKeySvc *services.APIKeyService) bool {
+	if apiKeyRepo == nil || apiKeySvc == nil {
+		return false
+	}
 	apiKeyHeader := c.GetHeader("X-API-Key")
 	if apiKeyHeader == "" || !strings.HasPrefix(apiKeyHeader, "ll_") {
 		return false
@@ -92,7 +103,10 @@ func tryAPIKeyAuth(c *gin.Context, apiKeyRepo *repository.APIKeyRepository, apiK
 
 	// Debounced lastUsedAt update
 	if key.LastUsedAt == nil || time.Since(*key.LastUsedAt) > lastUsedDebounce {
-		go apiKeyRepo.UpdateLastUsed(c.Copy(), key.ID)
+		keyID := key.ID
+		go func() {
+			_ = apiKeyRepo.UpdateLastUsed(context.Background(), keyID)
+		}()
 	}
 
 	return true

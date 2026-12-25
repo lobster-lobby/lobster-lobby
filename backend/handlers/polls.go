@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -10,16 +11,24 @@ import (
 
 	"github.com/lobster-lobby/lobster-lobby/middleware"
 	"github.com/lobster-lobby/lobster-lobby/models"
-	"github.com/lobster-lobby/lobster-lobby/repository"
 )
 
+// PollStore abstracts poll persistence for PollsHandler testability.
+type PollStore interface {
+	Create(ctx context.Context, poll *models.Poll) (*models.Poll, error)
+	ListByPolicy(ctx context.Context, policyID bson.ObjectID) ([]models.Poll, error)
+	GetByID(ctx context.Context, id bson.ObjectID) (*models.Poll, error)
+	Delete(ctx context.Context, id bson.ObjectID) error
+	Vote(ctx context.Context, pollID, userID bson.ObjectID, optionIDs []bson.ObjectID) (*models.Poll, error)
+}
+
 type PollsHandler struct {
-	polls  *repository.PollRepository
-	users  *repository.UserRepository
+	polls  PollStore
+	users  UserFinder
 	logger *zap.Logger
 }
 
-func NewPollsHandler(polls *repository.PollRepository, users *repository.UserRepository, logger *zap.Logger) *PollsHandler {
+func NewPollsHandler(polls PollStore, users UserFinder, logger *zap.Logger) *PollsHandler {
 	return &PollsHandler{polls: polls, users: users, logger: logger}
 }
 

@@ -13,6 +13,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.uber.org/zap"
 
+	"github.com/lobster-lobby/lobster-lobby/middleware"
 	"github.com/lobster-lobby/lobster-lobby/models"
 	"github.com/lobster-lobby/lobster-lobby/repository"
 )
@@ -338,4 +339,81 @@ func TestAssetGet_RejectsCrossCampaignMismatch(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for cross-campaign Get, got %d", w.Code)
 	}
+}
+
+func TestAssetHandler_Delete_Authorization(t *testing.T) {
+	owner := &models.User{ID: bson.NewObjectID(), Username: "owner", Role: "user"}
+	other := &models.User{ID: bson.NewObjectID(), Username: "other", Role: "user"}
+	admin := &models.User{ID: bson.NewObjectID(), Username: "admin", Role: "admin"}
+	mod := &models.User{ID: bson.NewObjectID(), Username: "mod", Role: "moderator"}
+
+	users := newMockAccountUserStore(owner, other, admin, mod)
+
+	runDelete := func(t *testing.T, actorID bson.ObjectID) (int, string) {
+		t.Helper()
+		campaignID := bson.NewObjectID()
+		assetID := bson.NewObjectID()
+		store := &mockAssetStore{
+			asset: &models.CampaignAsset{
+				ID:         assetID,
+				CampaignID: campaignID,
+				Title:      "Campaign Flyer",
+				CreatedBy:  owner.ID,
+			},
+		}
+		h := NewAssetHandler(store, &mockAssetCampaignStore{}, users, nil, nil, zap.NewNop())
+		h.dataDir = t.TempDir()
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set(middleware.ContextUserID, actorID.Hex())
+		c.Params = gin.Params{
+			{Key: "id", Value: campaignID.Hex()},
+			{Key: "assetId", Value: assetID.Hex()},
+		}
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/campaigns/"+campaignID.Hex()+"/assets/"+assetID.Hex(), nil)
+
+		h.Delete(c)
+		return w.Code, store.deletedID
+	}
+
+	t.Run("non-owner regular user gets 403", func(t *testing.T) {
+		code, deletedID := runDelete(t, other.ID)
+		if code != http.StatusForbidden {
+			t.Fatalf("expected 403, got %d", code)
+		}
+		if deletedID != "" {
+			t.Errorf("expected asset not to be deleted, got %q", deletedID)
+		}
+	})
+
+	t.Run("owner can delete own asset", func(t *testing.T) {
+		code, deletedID := runDelete(t, owner.ID)
+		if code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", code)
+		}
+		if deletedID == "" {
+			t.Error("expected asset to be deleted")
+		}
+	})
+
+	t.Run("admin can delete another user's asset", func(t *testing.T) {
+		code, deletedID := runDelete(t, admin.ID)
+		if code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", code)
+		}
+		if deletedID == "" {
+			t.Error("expected asset to be deleted by admin")
+		}
+	})
+
+	t.Run("moderator can delete another user's asset", func(t *testing.T) {
+		code, deletedID := runDelete(t, mod.ID)
+		if code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", code)
+		}
+		if deletedID == "" {
+			t.Error("expected asset to be deleted by moderator")
+		}
+	})
 }
