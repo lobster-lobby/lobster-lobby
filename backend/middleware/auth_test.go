@@ -249,6 +249,18 @@ func TestRequireAuth_APIKey(t *testing.T) {
 			t.Fatalf("expected 401 for expired API key, got %d", w.Code)
 		}
 	})
+
+	t.Run("valid prefix with wrong secret returns 401", func(t *testing.T) {
+		wrongSecretKey := "ll_" + validPrefix + strings.Repeat("x", 40)
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+		req.Header.Set("X-API-Key", wrongSecretKey)
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 for API key with wrong secret, got %d", w.Code)
+		}
+	})
 }
 
 func TestOptionalAuth(t *testing.T) {

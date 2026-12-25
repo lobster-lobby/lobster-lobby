@@ -3,6 +3,8 @@ package services
 import (
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestAPIKeyService(t *testing.T) {
@@ -36,16 +38,21 @@ func TestAPIKeyService(t *testing.T) {
 			t.Fatal("expected non-empty hash")
 		}
 
-		// Hash should be a bcrypt hash (starts with $2a$ or $2b$)
+		// Hash should be a bcrypt hash (starts with $2a$ or $2b$) using the production cost
 		if !strings.HasPrefix(hash, "$2") {
 			t.Errorf("expected bcrypt hash, got %s", hash[:10])
+		}
+		if cost, err := bcrypt.Cost([]byte(hash)); err != nil || cost != bcryptCost {
+			t.Errorf("expected bcrypt cost %d, got %d (err=%v)", bcryptCost, cost, err)
 		}
 	})
 
 	t.Run("GenerateKey_Uniqueness", func(t *testing.T) {
+		// Use bcrypt.MinCost in high-iteration loops to avoid spending >1m hashing under -race.
+		fastSvc := &APIKeyService{bcryptCost: bcrypt.MinCost}
 		keys := make(map[string]bool)
 		for i := 0; i < 100; i++ {
-			fullKey, _, _, err := svc.GenerateKey()
+			fullKey, _, _, err := fastSvc.GenerateKey()
 			if err != nil {
 				t.Fatalf("expected no error on iteration %d, got %v", i, err)
 			}
@@ -93,8 +100,9 @@ func TestAPIKeyService(t *testing.T) {
 	})
 
 	t.Run("GenerateKey_AlphanumericOnly", func(t *testing.T) {
+		fastSvc := &APIKeyService{bcryptCost: bcrypt.MinCost}
 		for i := 0; i < 20; i++ {
-			fullKey, _, _, err := svc.GenerateKey()
+			fullKey, _, _, err := fastSvc.GenerateKey()
 			if err != nil {
 				t.Fatalf("expected no error, got %v", err)
 			}

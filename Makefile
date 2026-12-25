@@ -1,12 +1,12 @@
 GOFLAGS ?= -trimpath
 
-.PHONY: check test fmt-check vet lint test-backend lint-frontend typecheck-frontend build-frontend check-backend check-frontend
+.PHONY: check test fmt-check vet lint test-backend test-scripts lint-frontend typecheck-frontend build-frontend check-backend check-frontend
 
 check: check-backend check-frontend
 
 test: test-backend
 
-check-backend: fmt-check vet lint test-backend
+check-backend: fmt-check vet lint test-backend test-scripts
 
 check-frontend: lint-frontend typecheck-frontend build-frontend
 
@@ -27,6 +27,9 @@ lint:
 
 test-backend:
 	cd backend && GOFLAGS="$(GOFLAGS)" go test -race -count=1 ./... -timeout 120s
+
+test-scripts:
+	./scripts/deploy_test.sh
 
 lint-frontend:
 	cd frontend && npm run lint

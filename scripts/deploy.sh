@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-REPO_DIR="$HOME/clawd/vault/dev/repos/lobster-lobby"
+REPO_DIR="${REPO_DIR:-$HOME/clawd/vault/dev/repos/lobster-lobby}"
 DEPLOY_DIR="${DEPLOY_DIR:-$HOME/lobster-lobby}"
 
 load_env_file_defaults() {
@@ -39,6 +39,12 @@ load_env_file_defaults() {
 }
 
 preflight_env_check() {
+    # Clear inherited shell variables so an operator's exported environment
+    # cannot mask a missing key in the service's .env file.
+    local ENV=""
+    local JWT_SECRET=""
+    local CORS_ORIGINS=""
+
     # Match backend/cmd/server/main.go (godotenv.Load() loads only .env from the working directory)
     local env_file="${ENV_FILE:-$DEPLOY_DIR/.env}"
     load_env_file_defaults "$env_file"

@@ -37,7 +37,7 @@ cat > "$tmp_dir/split_repo/backend/.env" <<EOF
 JWT_SECRET=$valid_secret
 EOF
 
-if run_preflight DEPLOY_DIR="$tmp_dir/split_deploy" >/dev/null 2>&1; then
+if run_preflight DEPLOY_DIR="$tmp_dir/split_deploy" REPO_DIR="$tmp_dir/split_repo" >/dev/null 2>&1; then
     echo "FAIL: expected split .env files to fail preflight" >&2
     exit 1
 fi
@@ -45,6 +45,12 @@ fi
 # 3. Explicit ENV_FILE override checks only that file
 if ! run_preflight ENV_FILE="$tmp_dir/export_ok/.env" DEPLOY_DIR="$tmp_dir/split_deploy" >/dev/null 2>&1; then
     echo "FAIL: expected explicit ENV_FILE override to pass preflight" >&2
+    exit 1
+fi
+
+# 4. Inherited shell variables must not mask missing keys in .env
+if run_preflight DEPLOY_DIR="$tmp_dir/split_deploy" JWT_SECRET="$valid_secret" >/dev/null 2>&1; then
+    echo "FAIL: expected inherited JWT_SECRET not to mask missing key in .env" >&2
     exit 1
 fi
 
