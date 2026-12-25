@@ -266,6 +266,14 @@ AWS Architecture:
 └── ACM (SSL certificates)
 ```
 
+### Operator Deployment Steps
+
+Before deploying a release with `scripts/deploy.sh`:
+
+1. Update the repository checkout (`git pull origin main`) so the latest deploy script and configuration checks are on disk.
+2. Run the environment pre-check (`./scripts/deploy.sh --preflight-only`, or set `ENV_FILE=/path/to/.env` when using a non-default `.env` file) to verify `ENV`, `JWT_SECRET`, and `CORS_ORIGINS` before rebuilding.
+3. Run `./scripts/deploy.sh` to build the frontend and backend, restart the service, and verify the health check.
+
 ## Security Considerations
 
 1. **Voter data**: Encrypted at rest (AES-256-GCM), never returned via API, hashed for deduplication

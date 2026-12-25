@@ -2,19 +2,26 @@
 set -euo pipefail
 
 REPO_DIR="$HOME/clawd/vault/dev/repos/lobster-lobby"
-DEPLOY_DIR="$HOME/lobster-lobby"
+DEPLOY_DIR="${DEPLOY_DIR:-$HOME/lobster-lobby}"
 
 load_env_file_defaults() {
     local env_file="$1"
     [ -f "$env_file" ] || return 0
     while IFS= read -r line || [ -n "$line" ]; do
-        # Strip leading whitespace and ignore comments/blank lines
+        # Strip trailing CR, leading whitespace, and ignore comments/blank lines
+        line="${line%$'\r'}"
         line="${line#"${line%%[![:space:]]*}"}"
         [[ -z "$line" || "$line" == \#* ]] && continue
+        # Strip optional leading "export " prefix (matching godotenv)
+        if [[ "$line" =~ ^export[[:space:]]+(.*) ]]; then
+            line="${BASH_REMATCH[1]}"
+        fi
         [[ "$line" == *=* ]] || continue
         local key="${line%%=*}"
         local val="${line#*=}"
         key="${key%"${key##*[![:space:]]}"}"
+        val="${val#"${val%%[![:space:]]*}"}"
+        val="${val%"${val##*[![:space:]]}"}"
         # Strip surrounding single or double quotes if present
         if [[ "$val" == \"*\" && "$val" == *\" && ${#val} -ge 2 ]]; then
             val="${val:1:${#val}-2}"
@@ -32,12 +39,9 @@ load_env_file_defaults() {
 }
 
 preflight_env_check() {
-    if [ -n "${ENV_FILE:-}" ]; then
-        load_env_file_defaults "$ENV_FILE"
-    else
-        load_env_file_defaults "$DEPLOY_DIR/.env"
-        load_env_file_defaults "$REPO_DIR/backend/.env"
-    fi
+    # Match backend/cmd/server/main.go (godotenv.Load() loads only .env from the working directory)
+    local env_file="${ENV_FILE:-$DEPLOY_DIR/.env}"
+    load_env_file_defaults "$env_file"
 
     local errors=0
     local env_val="${ENV:-}"
