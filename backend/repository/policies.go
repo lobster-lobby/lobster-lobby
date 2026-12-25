@@ -158,7 +158,7 @@ func (r *PolicyRepository) List(ctx context.Context, opts PolicyListOpts) ([]mod
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var policies []models.Policy
 	if err := cursor.All(ctx, &policies); err != nil {

@@ -96,7 +96,7 @@ func (r *CampaignCommentRepository) ListByCampaign(ctx context.Context, opts Cam
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var comments []models.CampaignComment
 	if err := cursor.All(ctx, &comments); err != nil {
@@ -272,7 +272,7 @@ func (r *CampaignCommentRepository) GetBatchUserVotes(ctx context.Context, comme
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	votes := make(map[string]int)
 	for cursor.Next(ctx) {

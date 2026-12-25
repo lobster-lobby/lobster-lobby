@@ -36,7 +36,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to connect to MongoDB: %v", err)
 	}
-	defer client.Disconnect(ctx)
+	defer func() {
+		if err := client.Disconnect(ctx); err != nil {
+			log.Printf("Failed to disconnect from MongoDB: %v", err)
+		}
+	}()
 
 	if err := client.Ping(ctx, nil); err != nil {
 		log.Fatalf("Failed to ping MongoDB: %v", err)
@@ -542,7 +546,9 @@ func seedDebateComments(ctx context.Context, db *mongo.Database, policies map[st
 				}
 				update := bson.M{"$setOnInsert": reply}
 				opts := options.UpdateOne().SetUpsert(true)
-				coll.UpdateOne(ctx, filter, update, opts)
+				if _, err := coll.UpdateOne(ctx, filter, update, opts); err != nil {
+					log.Printf("    Failed to seed comment reply: %v", err)
+				}
 			}
 		}
 	}
@@ -671,7 +677,10 @@ func seedDebateComments(ctx context.Context, db *mongo.Database, policies map[st
 			}
 			update := bson.M{"$setOnInsert": comment}
 			opts := options.UpdateOne().SetUpsert(true)
-			coll.UpdateOne(ctx, filter, update, opts)
+			if _, err := coll.UpdateOne(ctx, filter, update, opts); err != nil {
+				log.Printf("    Failed to seed comment %d for MI AI Safety Act: %v", i+1, err)
+				continue
+			}
 			log.Printf("    Comment %d for MI AI Safety Act", i+1)
 		}
 	}
@@ -788,7 +797,10 @@ func seedDebateComments(ctx context.Context, db *mongo.Database, policies map[st
 			}
 			update := bson.M{"$setOnInsert": comment}
 			opts := options.UpdateOne().SetUpsert(true)
-			coll.UpdateOne(ctx, filter, update, opts)
+			if _, err := coll.UpdateOne(ctx, filter, update, opts); err != nil {
+				log.Printf("    Failed to seed comment %d for AI Agent Civic Participation Rights Act: %v", i+1, err)
+				continue
+			}
 			log.Printf("    Comment %d for AI Agent Civic Participation Rights Act", i+1)
 		}
 	}
@@ -924,7 +936,10 @@ func seedResearch(ctx context.Context, db *mongo.Database, policies map[string]b
 			}
 			update := bson.M{"$setOnInsert": r}
 			opts := options.UpdateOne().SetUpsert(true)
-			coll.UpdateOne(ctx, filter, update, opts)
+			if _, err := coll.UpdateOne(ctx, filter, update, opts); err != nil {
+				log.Printf("    Failed to seed research %d for Algorithmic Accountability Act: %v", i+1, err)
+				continue
+			}
 			log.Printf("    Research %d for Algorithmic Accountability Act", i+1)
 		}
 	}
@@ -1019,7 +1034,10 @@ func seedResearch(ctx context.Context, db *mongo.Database, policies map[string]b
 			}
 			update := bson.M{"$setOnInsert": r}
 			opts := options.UpdateOne().SetUpsert(true)
-			coll.UpdateOne(ctx, filter, update, opts)
+			if _, err := coll.UpdateOne(ctx, filter, update, opts); err != nil {
+				log.Printf("    Failed to seed research %d for MI AI Safety Act: %v", i+1, err)
+				continue
+			}
 			log.Printf("    Research %d for MI AI Safety Act", i+1)
 		}
 	}
@@ -1114,7 +1132,10 @@ func seedResearch(ctx context.Context, db *mongo.Database, policies map[string]b
 			}
 			update := bson.M{"$setOnInsert": r}
 			opts := options.UpdateOne().SetUpsert(true)
-			coll.UpdateOne(ctx, filter, update, opts)
+			if _, err := coll.UpdateOne(ctx, filter, update, opts); err != nil {
+				log.Printf("    Failed to seed research %d for AI Agent Civic Participation Rights Act: %v", i+1, err)
+				continue
+			}
 			log.Printf("    Research %d for AI Agent Civic Participation Rights Act", i+1)
 		}
 	}

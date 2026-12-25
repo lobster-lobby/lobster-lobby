@@ -91,7 +91,8 @@ func (s *RepresentativeService) LookupByAddress(ctx context.Context, address str
 	if err != nil {
 		return nil, fmt.Errorf("failed to call Civic API: %w", err)
 	}
-	defer resp.Body.Close()
+	// Best-effort close of HTTP response body; read/decode errors are handled below.
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		// API errors (invalid address, rate limit, etc.) - return empty gracefully

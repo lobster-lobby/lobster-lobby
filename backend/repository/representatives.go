@@ -49,7 +49,7 @@ func (r *RepresentativeRepository) FindByIDs(ctx context.Context, ids []bson.Obj
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var reps []models.Representative
 	if err := cursor.All(ctx, &reps); err != nil {
@@ -66,7 +66,7 @@ func (r *RepresentativeRepository) FindByState(ctx context.Context, state string
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var reps []models.Representative
 	if err := cursor.All(ctx, &reps); err != nil {
@@ -83,7 +83,7 @@ func (r *RepresentativeRepository) FindByDistrict(ctx context.Context, district 
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var reps []models.Representative
 	if err := cursor.All(ctx, &reps); err != nil {
@@ -190,7 +190,7 @@ func (r *RepresentativeRepository) List(ctx context.Context, opts RepListOpts) (
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var reps []models.Representative
 	if err := cursor.All(ctx, &reps); err != nil {

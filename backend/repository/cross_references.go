@@ -89,7 +89,7 @@ func (r *CrossReferenceRepository) GetForEntity(ctx context.Context, entityType 
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var items []models.CrossReference
 	if err := cursor.All(ctx, &items); err != nil {

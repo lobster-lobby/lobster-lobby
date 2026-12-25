@@ -120,7 +120,7 @@ func (r *AssetRepository) List(ctx context.Context, opts AssetListOpts) ([]model
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var assets []models.CampaignAsset
 	if err := cursor.All(ctx, &assets); err != nil {
@@ -352,7 +352,7 @@ func (r *AssetRepository) GetBatchVotes(ctx context.Context, assetIDs []string, 
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	result := make(map[string]int)
 	for cursor.Next(ctx) {

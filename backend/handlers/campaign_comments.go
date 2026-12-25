@@ -177,9 +177,11 @@ func (h *CampaignCommentHandler) Create(c *gin.Context) {
 		defer cancel()
 		count, err := h.comments.CountByCampaign(ctx, campaignID)
 		if err == nil {
-			h.campaigns.Update(ctx, campaignID, bson.M{
+			if _, err := h.campaigns.Update(ctx, campaignID, bson.M{
 				"metrics.commentCount": int(count),
-			})
+			}); err != nil {
+				h.logger.Warn("failed to update campaign comment count", zap.Error(err))
+			}
 		}
 	}()
 
@@ -321,9 +323,11 @@ func (h *CampaignCommentHandler) Delete(c *gin.Context) {
 		defer cancel()
 		count, err := h.comments.CountByCampaign(ctx, campaignID)
 		if err == nil {
-			h.campaigns.Update(ctx, campaignID, bson.M{
+			if _, err := h.campaigns.Update(ctx, campaignID, bson.M{
 				"metrics.commentCount": int(count),
-			})
+			}); err != nil {
+				h.logger.Warn("failed to update campaign comment count", zap.Error(err))
+			}
 		}
 	}()
 

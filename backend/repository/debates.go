@@ -126,7 +126,7 @@ func (r *DebateRepository) ListDebates(ctx context.Context, page, perPage int) (
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var debates []models.Debate
 	if err := cursor.All(ctx, &debates); err != nil {
@@ -186,7 +186,7 @@ func (r *DebateRepository) ListArguments(ctx context.Context, debateID bson.Obje
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var args []models.Argument
 	if err := cursor.All(ctx, &args); err != nil {
@@ -354,7 +354,7 @@ func (r *DebateRepository) ListArgumentsControversial(ctx context.Context, debat
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var args []models.Argument
 	if err := cursor.All(ctx, &args); err != nil {
@@ -456,7 +456,7 @@ func (r *DebateRepository) GetFlaggedArguments(ctx context.Context) ([]models.Fl
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var results []models.FlaggedArgumentDetail
 	if err := cursor.All(ctx, &results); err != nil {

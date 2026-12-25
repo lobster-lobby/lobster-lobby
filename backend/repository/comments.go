@@ -109,7 +109,7 @@ func (r *CommentRepository) FindByPolicy(ctx context.Context, policyID bson.Obje
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var comments []models.Comment
 	if err := cursor.All(ctx, &comments); err != nil {
@@ -145,7 +145,7 @@ func (r *CommentRepository) FindReplies(ctx context.Context, parentID bson.Objec
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var comments []models.Comment
 	if err := cursor.All(ctx, &comments); err != nil {
@@ -317,7 +317,7 @@ func (r *CommentRepository) countPositions(ctx context.Context, policyID bson.Ob
 	if err != nil {
 		return positions
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	for cursor.Next(ctx) {
 		var result struct {
@@ -395,7 +395,7 @@ func (r *CommentRepository) FindByPolicyControversial(ctx context.Context, polic
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var comments []models.Comment
 	if err := cursor.All(ctx, &comments); err != nil {

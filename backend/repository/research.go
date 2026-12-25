@@ -138,7 +138,7 @@ func (r *ResearchRepository) List(ctx context.Context, policyID bson.ObjectID, s
 	if err != nil {
 		return nil, 0, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var items []models.Research
 	if err := cursor.All(ctx, &items); err != nil {

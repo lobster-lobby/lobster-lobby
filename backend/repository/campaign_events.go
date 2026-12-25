@@ -54,7 +54,7 @@ func (r *CampaignEventRepository) ListByCampaign(ctx context.Context, campaignID
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var events []models.CampaignEvent
 	if err := cursor.All(ctx, &events); err != nil {
@@ -103,7 +103,7 @@ func (r *CampaignEventRepository) GetActivityByDay(ctx context.Context, campaign
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var results []DailyActivity
 	if err := cursor.All(ctx, &results); err != nil {
@@ -132,7 +132,7 @@ func (r *CampaignEventRepository) GetRecentEvents(ctx context.Context, campaignI
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var events []models.CampaignEvent
 	if err := cursor.All(ctx, &events); err != nil {

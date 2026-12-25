@@ -70,7 +70,7 @@ func (r *PollRepository) ListByPolicy(ctx context.Context, policyID bson.ObjectI
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var polls []models.Poll
 	if err := cursor.All(ctx, &polls); err != nil {

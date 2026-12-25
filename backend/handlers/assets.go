@@ -284,7 +284,8 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, "file is required")
 		return
 	}
-	defer file.Close()
+	// Best-effort close of uploaded multipart file; read errors are handled explicitly.
+	defer func() { _ = file.Close() }()
 
 	// Detect MIME type from file bytes (first 512), ignoring client-supplied Content-Type.
 	sniff := make([]byte, 512)
@@ -304,7 +305,11 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	}
 	// Seek back to beginning so the full file can be read during save.
 	if seeker, ok := file.(io.Seeker); ok {
-		seeker.Seek(0, io.SeekStart)
+		if _, err := seeker.Seek(0, io.SeekStart); err != nil {
+			h.logger.Error("failed to rewind uploaded file", zap.Error(err))
+			respondError(c, http.StatusInternalServerError, "failed to save file")
+			return
+		}
 	}
 	if !allowedMimeTypes[mimeType] {
 		respondError(c, http.StatusBadRequest, "file type not allowed, must be PNG, JPEG, SVG, or PDF")
@@ -377,10 +382,16 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
-	defer dst.Close()
+	// Best-effort close on early return; explicit Close below checks flush errors.
+	defer func() { _ = dst.Close() }()
 
 	if _, err := io.Copy(dst, file); err != nil {
 		h.logger.Error("failed to write file", zap.Error(err))
+		respondError(c, http.StatusInternalServerError, "failed to save file")
+		return
+	}
+	if err := dst.Close(); err != nil {
+		h.logger.Error("failed to close saved file", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
@@ -391,7 +402,9 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 
 	if err := h.assets.Create(c, asset); err != nil {
 		// Clean up file on error
-		os.RemoveAll(dirPath)
+		if rmErr := os.RemoveAll(dirPath); rmErr != nil {
+			h.logger.Warn("failed to clean up asset directory after create error", zap.String("dir", dirPath), zap.Error(rmErr))
+		}
 		h.logger.Error("failed to create asset", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create asset")
 		return
@@ -787,7 +800,9 @@ func (h *AssetHandler) Delete(c *gin.Context) {
 	// Delete file if exists using DB-derived path
 	if asset.FileName != "" {
 		if dirPath, err := resolveAssetDir(h.baseDir(), asset.CampaignID, asset.ID); err == nil {
-			os.RemoveAll(dirPath)
+			if rmErr := os.RemoveAll(dirPath); rmErr != nil {
+				h.logger.Warn("failed to remove asset directory", zap.String("dir", dirPath), zap.Error(rmErr))
+			}
 		}
 	}
 
@@ -823,7 +838,9 @@ func (h *AssetHandler) incrementCampaignDownloads(c *gin.Context, campaignID str
 	if err := h.campaigns.IncrMetric(c, campaignID, "totalDownloads", 1); err != nil {
 		h.logger.Warn("failed to update campaign downloads", zap.Error(err))
 	}
-	h.campaigns.RecalcTrending(c, campaignID)
+	if err := h.campaigns.RecalcTrending(c, campaignID); err != nil {
+		h.logger.Warn("failed to recalculate campaign trending score", zap.Error(err))
+	}
 }
 
 func (h *AssetHandler) incrementCampaignShares(c *gin.Context, campaignID, platform string) {
@@ -833,7 +850,9 @@ func (h *AssetHandler) incrementCampaignShares(c *gin.Context, campaignID, platf
 	if err := h.campaigns.IncrMetric(c, campaignID, "sharesByPlatform."+platform, 1); err != nil {
 		h.logger.Warn("failed to update campaign shares by platform", zap.Error(err))
 	}
-	h.campaigns.RecalcTrending(c, campaignID)
+	if err := h.campaigns.RecalcTrending(c, campaignID); err != nil {
+		h.logger.Warn("failed to recalculate campaign trending score", zap.Error(err))
+	}
 }
 
 func (h *AssetHandler) recordActivity(campaignID, userID bson.ObjectID, actType models.CampaignActivityType, desc string) {

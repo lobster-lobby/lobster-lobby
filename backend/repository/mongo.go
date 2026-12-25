@@ -35,5 +35,11 @@ func Connect(uri, database string) (*MongoDB, error) {
 func (m *MongoDB) Disconnect() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	m.Client.Disconnect(ctx)
+	// Best-effort disconnect during shutdown; callers have no recovery path.
+	_ = m.Client.Disconnect(ctx)
+}
+
+// closeCursor releases a MongoDB cursor as best-effort cleanup after reads complete.
+func closeCursor(ctx context.Context, cursor *mongo.Cursor) {
+	_ = cursor.Close(ctx)
 }

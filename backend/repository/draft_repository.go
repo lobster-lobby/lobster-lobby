@@ -82,7 +82,7 @@ func (r *DraftRepository) ListByPolicy(ctx context.Context, policyID bson.Object
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var drafts []models.Draft
 	if err := cursor.All(ctx, &drafts); err != nil {
@@ -198,7 +198,7 @@ func (r *DraftRepository) ListComments(ctx context.Context, draftID bson.ObjectI
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	defer closeCursor(ctx, cursor)
 
 	var comments []models.DraftComment
 	if err := cursor.All(ctx, &comments); err != nil {

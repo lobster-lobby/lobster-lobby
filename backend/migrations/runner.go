@@ -59,7 +59,8 @@ func (s *MongoStore) AppliedVersions(ctx context.Context) (map[string]bool, erro
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	// Best-effort cursor cleanup; cursor.All errors are returned below.
+	defer func() { _ = cursor.Close(ctx) }()
 
 	var records []Record
 	if err := cursor.All(ctx, &records); err != nil {

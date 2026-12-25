@@ -107,7 +107,9 @@ func TestGetQueue_ReturnsFlaggedArguments(t *testing.T) {
 		t.Fatalf("expected 200, got %d", w.Code)
 	}
 	var resp map[string]any
-	json.NewDecoder(w.Body).Decode(&resp)
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
 	queue, ok := resp["queue"].([]any)
 	if !ok || len(queue) != 1 {
 		t.Fatalf("expected 1 item in queue, got %v", resp["queue"])
@@ -127,7 +129,9 @@ func TestGetQueue_EmptyQueue(t *testing.T) {
 		t.Fatalf("expected 200, got %d", w.Code)
 	}
 	var resp map[string]any
-	json.NewDecoder(w.Body).Decode(&resp)
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
 	queue := resp["queue"].([]any)
 	if len(queue) != 0 {
 		t.Fatalf("expected empty queue")
