@@ -4,7 +4,7 @@ Regenerate with `node scripts/generate-requirements-index.mjs`.
 
 ## [PRD 001: Platform Overview & Core Features](001-platform-overview.md)
 
-- [2.1 Access Philosophy](001-platform-overview.md#21-access-philosophy) — LL-001-R42, LL-001-R43, LL-001-R44
+- [2.1 Access Philosophy](001-platform-overview.md#21-access-philosophy) — LL-001-R42, LL-001-R43, LL-001-R45, LL-001-R44
 - [3.1 Policy Types](001-platform-overview.md#31-policy-types) — LL-001-R01, LL-001-R02, LL-001-R03, LL-001-R04, LL-001-R05
 - [3.2 Policy Creation](001-platform-overview.md#32-policy-creation) — LL-001-R06, LL-001-R07, LL-001-R08, LL-001-R09
 - [3.3 Policy Browsing](001-platform-overview.md#33-policy-browsing) — LL-001-R10, LL-001-R11, LL-001-R12, LL-001-R13

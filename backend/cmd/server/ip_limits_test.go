@@ -37,3 +37,25 @@ func TestClientProxyRange(t *testing.T) {
 		})
 	}
 }
+
+func TestCombinedProxyRanges(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		proxies []string
+		reject  bool
+	}{
+		{"halves", []string{"0.0.0.0/1", "128.0.0.0/1"}, true},
+		{"IPv6", []string{"c000::/2", "::/1", "8000::/2"}, true},
+		{"overlap", []string{"192.0.2.1", "128.0.0.0/1", "0.0.0.0/2", "64.0.0.0/2"}, true},
+		{"mapped", []string{"::ffff:0.0.0.0/97", "128.0.0.0/1"}, true},
+		{"gap", []string{"0.0.0.0/1", "0.0.0.0/1", "192.0.0.0/2"}, false},
+		{"mixed families", []string{"::/1", "128.0.0.0/1"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := newRouter(&config.Config{Env: "test", TrustedProxies: tc.proxies}, &appDeps{}, zap.NewNop())
+			if (err != nil) != tc.reject {
+				t.Fatalf("reject=%t, got %v", tc.reject, err)
+			}
+		})
+	}
+}
