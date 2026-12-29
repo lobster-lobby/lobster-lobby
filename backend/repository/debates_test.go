@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"math"
 	"testing"
 )
 
@@ -207,4 +208,15 @@ func TestMultipleUsersVoteScore(t *testing.T) {
 	if score != -1 {
 		t.Fatalf("after vote change: expected -1, got %d", score)
 	}
+}
+
+// ControversyScore computes a controversy score for sorting.
+// Higher values = more controversial (high engagement, close to even).
+func ControversyScore(upvotes, downvotes int) float64 {
+	total := float64(upvotes + downvotes)
+	if total == 0 {
+		return 0
+	}
+	absScore := math.Abs(float64(upvotes - downvotes))
+	return total / (1 + absScore)
 }

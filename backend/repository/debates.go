@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"math"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -390,17 +389,6 @@ func (r *DebateRepository) enrichArgument(ctx context.Context, ar *models.Argume
 		ar.AuthorUsername = user.Username
 		ar.AuthorRepTier = user.Reputation.Tier
 	}
-}
-
-// ControversyScore computes a controversy score for sorting.
-// Higher values = more controversial (high engagement, close to even).
-func ControversyScore(upvotes, downvotes int) float64 {
-	total := float64(upvotes + downvotes)
-	if total == 0 {
-		return 0
-	}
-	absScore := math.Abs(float64(upvotes - downvotes))
-	return total / (1 + absScore)
 }
 
 // CreateFlag inserts a flag for an argument. Returns mongo.ErrNoDocuments-style

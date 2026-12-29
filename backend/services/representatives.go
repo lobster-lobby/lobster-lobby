@@ -101,6 +101,7 @@ func (s *RepresentativeService) LookupByAddress(ctx context.Context, address str
 	}()
 
 	if resp.StatusCode != http.StatusOK {
+		zap.L().Warn("Civic API returned a non-200 response", zap.Int("status", resp.StatusCode))
 		// API errors (invalid address, rate limit, etc.) - return empty gracefully
 		return []models.CivicOfficial{}, nil
 	}

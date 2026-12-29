@@ -317,8 +317,3 @@ func (s *SearchService) BulkIndex(_ context.Context, policies []*models.Policy) 
 	_, err := s.client.Index(policiesIndex).AddDocuments(docs, &meilisearch.DocumentOptions{PrimaryKey: &pk})
 	return err
 }
-
-// Ready returns whether the service is connected.
-func (s *SearchService) Ready() bool {
-	return s.ready
-}
