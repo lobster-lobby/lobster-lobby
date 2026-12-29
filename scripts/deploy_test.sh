@@ -54,4 +54,10 @@ if run_preflight DEPLOY_DIR="$tmp_dir/split_deploy" JWT_SECRET="$valid_secret" >
     exit 1
 fi
 
+warning=$(run_preflight DEPLOY_DIR="$tmp_dir/export_ok" TRUSTED_PROXIES=ignored 2>&1)
+[[ "$warning" == *"TRUSTED_PROXIES is empty"* ]] || exit 1
+echo 'TRUSTED_PROXIES=192.0.2.1' >> "$tmp_dir/export_ok/.env"
+configured=$(run_preflight DEPLOY_DIR="$tmp_dir/export_ok" 2>&1)
+[[ "$configured" != *"TRUSTED_PROXIES is empty"* ]] || exit 1
+
 echo "PASS: scripts/deploy.sh preflight tests"

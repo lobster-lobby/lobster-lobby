@@ -198,8 +198,10 @@ export default function ApiDocs() {
           <h2 className={styles['api-section-title']}>Rate Limits</h2>
           <Card className={styles['api-limits-card']}>
             <p>
-              The API implements rate limiting to ensure fair usage. Most endpoints allow
-              <strong> 100 requests per minute</strong> per API key or authenticated user.
+              Signed-in users get 120 requests per minute. API keys default to 60
+              requests per minute per key. Anonymous requests share 60 per minute
+              per IP. Sign-in, registration and session refresh share a separate
+              limit of 10 per minute per IP.
             </p>
             <p>
               When rate limited, you'll receive a <code>429 Too Many Requests</code> response

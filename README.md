@@ -182,7 +182,7 @@ The backend refuses to start if required security configuration is missing or in
 |---|---|---|
 | `ENV` | Always | Runtime environment. Must be one of `development`, `staging`, `production`, or `test`. |
 | `JWT_SECRET` | Always | Signing secret for JWT tokens. Must be at least 32 bytes (generate with `openssl rand -base64 32`). |
-| `TRUSTED_PROXIES` | Optional | Comma-separated proxy IPs or CIDRs that set client address headers. Defaults to trusting none. |
+| `TRUSTED_PROXIES` | Required behind a reverse proxy | Comma-separated trusted proxy IPs or CIDRs. The default trusts none, so visitors behind a proxy share its request limits. The proxy must set `X-Forwarded-For` itself and overwrite or remove `X-Real-IP`. |
 | `CORS_ORIGINS` | Outside `development`/`test` | Comma-separated list of allowed CORS origins (for example, `https://lobsterlobby.ai`). Defaults to `http://localhost:5173` in `development` and `test`. |
 
 ### 3. Run the Frontend
