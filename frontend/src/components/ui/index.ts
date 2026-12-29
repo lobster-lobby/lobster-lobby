@@ -39,8 +39,6 @@ export type { EmptyStateProps, EmptyStateAction } from './EmptyState'
 
 
 
-export { PositionIndicator } from './PositionIndicator'
-export type { PositionIndicatorProps } from './PositionIndicator'
 
 export { Skeleton } from './Skeleton'
 export type { SkeletonProps } from './Skeleton'
