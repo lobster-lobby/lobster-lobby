@@ -177,6 +177,10 @@ func (h *AssetHandler) CreateTextAsset(c *gin.Context) {
 		return
 	}
 
+	if !campaignAcceptsContributions(c, campaign) {
+		return
+	}
+
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
@@ -258,6 +262,10 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	}
 	if campaign == nil {
 		respondError(c, http.StatusNotFound, "campaign not found")
+		return
+	}
+
+	if !campaignAcceptsContributions(c, campaign) {
 		return
 	}
 

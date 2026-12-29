@@ -147,7 +147,7 @@ Where `recency_multiplier` decays campaigns that haven't had activity in 14+ day
 - **Active** — Accepting assets, discussion open, tracking shares
 - **Paused** — Temporarily frozen (e.g., waiting for legislative session). No new assets, discussion read-only.
 - **Completed** — Objective achieved or campaign concluded. Becomes read-only archive with final metrics displayed.
-- **Archived** — Removed from active listings but still accessible via direct link.
+- **Archived** — Excluded from default campaign lists, search results, totals and policy campaign lists. Direct links and the explicit `status=archived` filter remain available.
 
 **[LL-008-R25]** Only the campaign creator or moderator-tier users can change campaign status.
 

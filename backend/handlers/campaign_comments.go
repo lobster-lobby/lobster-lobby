@@ -104,6 +104,10 @@ func (h *CampaignCommentHandler) Create(c *gin.Context) {
 		return
 	}
 
+	if !campaignAcceptsContributions(c, campaign) {
+		return
+	}
+
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {

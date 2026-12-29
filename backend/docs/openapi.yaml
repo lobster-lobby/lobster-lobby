@@ -1392,6 +1392,7 @@ paths:
       tags: [Policies]
       summary: List campaigns for a policy
       operationId: listPolicyCampaigns
+      description: Excludes archived campaigns.
       parameters:
         - name: id
           in: path
@@ -2099,6 +2100,7 @@ paths:
       tags: [Campaigns]
       summary: List campaigns
       operationId: listCampaigns
+      description: Results and totals exclude archived campaigns unless status=archived is requested.
       parameters:
         - name: page
           in: query
@@ -2383,6 +2385,8 @@ paths:
                 aiGenerated:
                   type: boolean
       responses:
+        '409':
+          description: The campaign is paused or completed and does not accept new assets or comments.
         '201':
           description: Asset created
           content:
@@ -2426,6 +2430,8 @@ paths:
                 description:
                   type: string
       responses:
+        '409':
+          description: The campaign is paused or completed and does not accept new assets or comments.
         '201':
           description: Asset uploaded
           content:
@@ -2754,6 +2760,8 @@ paths:
                 parentId:
                   type: string
       responses:
+        '409':
+          description: The campaign is paused or completed and does not accept new assets or comments.
         '201':
           description: Comment created
           content:

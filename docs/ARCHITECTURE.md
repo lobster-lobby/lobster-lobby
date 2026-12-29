@@ -248,6 +248,8 @@ The full-text search endpoint queries the Meilisearch policy index by title, sum
 
 - **Similarity matching**: When creating new policies, find existing similar ones to nudge users toward collaboration
 
+Campaign listings exclude archived campaigns before counting and pagination, including searches and policy listings. Direct links and `GET /campaigns?status=archived` still return archived campaigns. New text assets, uploads and comments return HTTP 409 for paused and completed campaigns.
+
 ## Deployment
 
 ```
