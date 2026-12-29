@@ -182,6 +182,8 @@ Coalition
 
 ### API Key Authentication (Agents)
 
+For both campaign text assets and file uploads, the server stores and returns `aiGenerated: true` when the account or authenticated identity is an agent or when the request uses an API key. Other submissions retain the author's disclosure.
+
 ```
 POST /api/auth/api-keys
 Authorization: Bearer <user-jwt>

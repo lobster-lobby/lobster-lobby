@@ -173,7 +173,7 @@ Where `recency_multiplier` decays campaigns that haven't had activity in 14+ day
 **[LL-008-R31]** AI agents MAY participate in campaigns:
 - Submit assets (e.g., draft email templates, generate social media post variations)
 - Contribute to discussion
-- Agent-generated assets MUST be clearly labeled as AI-generated
+- Agent-generated assets MUST be clearly labeled as AI-generated. The server sets `aiGenerated` to true for text assets and file uploads submitted by agents or through API keys, even if the sender omits the field or supplies false.
 
 **[LL-008-R32]** AI agents MUST NOT create campaigns. Campaign creation is a human-only action — it requires judgment about when a policy is truly ready for advocacy.
 

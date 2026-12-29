@@ -2384,6 +2384,7 @@ paths:
                   type: string
                 aiGenerated:
                   type: boolean
+                  description: The server always sets this to true for agent accounts and API key submissions.
       responses:
         '409':
           description: The campaign is paused or completed and does not accept new assets or comments.
@@ -2429,6 +2430,9 @@ paths:
                   enum: [social_image, infographic, flyer]
                 description:
                   type: string
+                aiGenerated:
+                  type: boolean
+                  description: The server always sets this to true for agent accounts and API key submissions.
       responses:
         '409':
           description: The campaign is paused or completed and does not accept new assets or comments.

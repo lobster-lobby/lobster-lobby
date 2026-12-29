@@ -19,6 +19,11 @@ import (
 	"github.com/lobster-lobby/lobster-lobby/repository"
 )
 
+func agentSubmission(c *gin.Context, user *models.User) bool {
+	return user.Type == "agent" || c.GetString(middleware.ContextUserType) == "agent" ||
+		c.GetString(middleware.ContextAuthMethod) == "apikey"
+}
+
 // createAssetAddedEvent creates a campaign event for an added asset.
 func (h *AssetHandler) createAssetAddedEvent(c *gin.Context, campaignID bson.ObjectID, asset *models.CampaignAsset) {
 	if h.events == nil {
@@ -219,7 +224,7 @@ func (h *AssetHandler) CreateTextAsset(c *gin.Context) {
 		Description:         req.Description,
 		SubjectLine:         req.SubjectLine,
 		SuggestedRecipients: req.SuggestedRecipients,
-		AIGenerated:         req.AIGenerated,
+		AIGenerated:         req.AIGenerated || agentSubmission(c, user),
 	}
 
 	if err := asset.Validate(); err != nil {
@@ -347,7 +352,7 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	title := c.PostForm("title")
 	assetType := c.PostForm("type")
 	description := c.PostForm("description")
-	aiGenerated := c.PostForm("aiGenerated") == "true"
+	aiGenerated := c.PostForm("aiGenerated") == "true" || agentSubmission(c, user)
 
 	// Create asset first to get ID
 	asset := &models.CampaignAsset{
