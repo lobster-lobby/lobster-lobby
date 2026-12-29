@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -141,12 +143,23 @@ func ensureAllIndexes(ctx context.Context, logger *zap.Logger, ensurers []indexE
 	}
 }
 
-func newRouter(cfg *config.Config, deps *appDeps, logger *zap.Logger) *gin.Engine {
+func newRouter(cfg *config.Config, deps *appDeps, logger *zap.Logger) (*gin.Engine, error) {
 	if cfg.Env != "development" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
+	for _, proxy := range cfg.TrustedProxies {
+		if _, network, err := net.ParseCIDR(proxy); err == nil {
+			ones, bits := network.Mask.Size()
+			if ones == 0 || (bits == 128 && ones == 96 && network.IP.To4() != nil) {
+				return nil, errors.New("trusted proxy range cannot cover every address")
+			}
+		}
+	}
 	r := gin.New()
+	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		return nil, err
+	}
 	r.Use(middleware.RequestID())
 	r.Use(middleware.Recovery(logger))
 	r.Use(middleware.Logger(logger))
@@ -154,10 +167,16 @@ func newRouter(cfg *config.Config, deps *appDeps, logger *zap.Logger) *gin.Engin
 	r.Use(middleware.CORS(cfg.CORSOrigins))
 
 	r.GET("/health", handlers.Health)
-	r.GET("/api/health", handlers.Health)
-	r.GET("/api/docs/*filepath", handlers.SwaggerDocs())
+	auth := r.Group("/api/auth", middleware.AuthRateLimit(deps.rateLimiter))
+	auth.POST("/register", deps.auth.Register)
+	auth.POST("/login", deps.auth.Login)
+	r.POST("/api/auth/refresh", middleware.RefreshRateLimit(deps.rateLimiter), deps.auth.Refresh)
 
-	api := r.Group("/api")
+	// Resolve identity once before choosing the bucket, including on protected routes.
+	api := r.Group("/api", middleware.OptionalAuth(deps.jwtSvc, deps.apiKeyRepo, deps.apiKeySvc),
+		middleware.RateLimit(deps.rateLimiter))
+	api.GET("/health", handlers.Health)
+	api.GET("/docs/*filepath", handlers.SwaggerDocs())
 	registerAuthAndUserRoutes(api, deps)
 	registerPolicyRoutes(api, deps)
 	registerCampaignRoutes(api, deps)
@@ -173,38 +192,32 @@ func newRouter(cfg *config.Config, deps *appDeps, logger *zap.Logger) *gin.Engin
 		logger.Info("serving static files", zap.String("dir", cfg.StaticDir))
 	}
 
-	return r
+	return r, nil
 }
 
 func registerAuthAndUserRoutes(api *gin.RouterGroup, d *appDeps) {
-	requireAuth := middleware.RequireAuth(d.jwtSvc, d.apiKeyRepo, d.apiKeySvc)
-	optionalAuth := middleware.OptionalAuth(d.jwtSvc, d.apiKeyRepo, d.apiKeySvc)
+	requireAuth := middleware.RequireAuth
 
 	auth := api.Group("/auth")
-	auth.POST("/register", d.auth.Register)
-	auth.POST("/login", d.auth.Login)
-	auth.POST("/refresh", d.auth.Refresh)
 	auth.POST("/logout", d.auth.Logout)
 	auth.GET("/me", requireAuth, d.auth.Me)
 
 	users := api.Group("/users")
-	users.GET("/:username", optionalAuth, d.users.GetProfile)
+	users.GET("/:username", d.users.GetProfile)
 	users.PUT("/me", requireAuth, d.users.UpdateProfile)
 	users.PUT("/me/password", requireAuth, d.users.ChangePassword)
 	users.DELETE("/me", requireAuth, d.users.DeleteAccount)
 }
 
 func registerPolicyRoutes(api *gin.RouterGroup, d *appDeps) {
-	requireAuth := middleware.RequireAuth(d.jwtSvc, d.apiKeyRepo, d.apiKeySvc)
-	optionalAuth := middleware.OptionalAuth(d.jwtSvc, d.apiKeyRepo, d.apiKeySvc)
+	requireAuth := middleware.RequireAuth
 
 	policies := api.Group("/policies")
-	policies.Use(middleware.RateLimit(d.rateLimiter))
 
 	policies.POST("", requireAuth, d.policies.Create)
 	policies.POST("/check-similar", requireAuth, d.policies.CheckSimilar)
-	policies.GET("", optionalAuth, d.policies.List)
-	policies.GET("/:id", optionalAuth, d.policies.Get)
+	policies.GET("", d.policies.List)
+	policies.GET("/:id", d.policies.Get)
 	policies.PATCH("/:id", requireAuth, d.policies.Update)
 	policies.DELETE("/:id", requireAuth, d.policies.Delete)
 	policies.POST("/:id/bookmark", requireAuth, d.dashboard.BookmarkToggle)
@@ -213,15 +226,15 @@ func registerPolicyRoutes(api *gin.RouterGroup, d *appDeps) {
 
 	// Debate routes
 	policies.POST("/:id/debate", requireAuth, d.debate.CreateComment)
-	policies.GET("/:id/debate", optionalAuth, d.debate.ListComments)
-	policies.GET("/:id/debate/:commentId/replies", optionalAuth, d.debate.GetReplies)
+	policies.GET("/:id/debate", d.debate.ListComments)
+	policies.GET("/:id/debate/:commentId/replies", d.debate.GetReplies)
 	policies.PATCH("/:id/debate/:commentId", requireAuth, d.debate.EditComment)
 	policies.POST("/:id/debate/:commentId/react", requireAuth, d.debate.ReactToComment)
 	policies.POST("/:id/stance", requireAuth, d.debate.SetStance)
-	policies.GET("/:id/stance", optionalAuth, d.debate.GetStance)
+	policies.GET("/:id/stance", d.debate.GetStance)
 
 	// Summary / bridging routes
-	policies.GET("/:id/debate/summary", optionalAuth, d.summary.ListSummary)
+	policies.GET("/:id/debate/summary", d.summary.ListSummary)
 	policies.POST("/:id/debate/summary", requireAuth, d.summary.CreatePoint)
 	policies.POST("/:id/debate/summary/:pointId/endorse", requireAuth, d.summary.EndorsePoint)
 	policies.DELETE("/:id/debate/summary/:pointId/endorse", requireAuth, d.summary.RemoveEndorsement)
@@ -233,25 +246,23 @@ func registerPolicyRoutes(api *gin.RouterGroup, d *appDeps) {
 
 	// Research routes
 	policies.POST("/:id/research", requireAuth, d.research.Create)
-	policies.GET("/:id/research", optionalAuth, d.research.List)
-	policies.GET("/:id/research/:researchId", optionalAuth, d.research.GetByID)
+	policies.GET("/:id/research", d.research.List)
+	policies.GET("/:id/research/:researchId", d.research.GetByID)
 	policies.PATCH("/:id/research/:researchId", requireAuth, d.research.Update)
 	policies.POST("/:id/research/:researchId/vote", requireAuth, d.research.Vote)
 
 	// Voting records, polls, and drafts for a policy
 	policies.GET("/:id/votes", d.reps.ListVotesByPolicy)
-	policies.GET("/:id/polls", optionalAuth, d.polls.ListByPolicy)
+	policies.GET("/:id/polls", d.polls.ListByPolicy)
 	policies.POST("/:id/polls", requireAuth, d.polls.Create)
-	policies.GET("/:id/drafts", optionalAuth, d.drafts.ListByPolicy)
+	policies.GET("/:id/drafts", d.drafts.ListByPolicy)
 	policies.POST("/:id/drafts", requireAuth, d.drafts.Create)
 }
 
 func registerCampaignRoutes(api *gin.RouterGroup, d *appDeps) {
-	requireAuth := middleware.RequireAuth(d.jwtSvc, d.apiKeyRepo, d.apiKeySvc)
-	optionalAuth := middleware.OptionalAuth(d.jwtSvc, d.apiKeyRepo, d.apiKeySvc)
+	requireAuth := middleware.RequireAuth
 
 	campaigns := api.Group("/campaigns")
-	campaigns.Use(middleware.RateLimit(d.rateLimiter))
 
 	campaigns.POST("", requireAuth, d.campaigns.Create)
 	campaigns.GET("", d.campaigns.List)
@@ -263,17 +274,17 @@ func registerCampaignRoutes(api *gin.RouterGroup, d *appDeps) {
 	campaigns.POST("/:id/assets", requireAuth, d.assets.CreateTextAsset)
 	campaigns.POST("/:id/assets/upload", requireAuth, d.assets.UploadAsset)
 	campaigns.GET("/:id/assets", d.assets.List)
-	campaigns.GET("/:id/assets/votes", optionalAuth, d.assets.BatchVotes)
-	campaigns.GET("/:id/assets/:assetId", optionalAuth, d.assets.Get)
+	campaigns.GET("/:id/assets/votes", d.assets.BatchVotes)
+	campaigns.GET("/:id/assets/:assetId", d.assets.Get)
 	campaigns.GET("/:id/assets/:assetId/file", d.assets.ServeFile)
-	campaigns.POST("/:id/assets/:assetId/download", optionalAuth, d.assets.Download)
+	campaigns.POST("/:id/assets/:assetId/download", d.assets.Download)
 	campaigns.POST("/:id/assets/:assetId/vote", requireAuth, d.assets.Vote)
 	campaigns.POST("/:id/assets/:assetId/share", requireAuth, d.assets.Share)
 	campaigns.PATCH("/:id/assets/:assetId", requireAuth, d.assets.Update)
 	campaigns.DELETE("/:id/assets/:assetId", requireAuth, d.assets.Delete)
 
 	// Campaign comments (discussion)
-	campaigns.GET("/:id/comments", optionalAuth, d.campComments.List)
+	campaigns.GET("/:id/comments", d.campComments.List)
 	campaigns.POST("/:id/comments", requireAuth, d.campComments.Create)
 	campaigns.PUT("/:id/comments/:commentId", requireAuth, d.campComments.Update)
 	campaigns.DELETE("/:id/comments/:commentId", requireAuth, d.campComments.Delete)
@@ -288,15 +299,13 @@ func registerCampaignRoutes(api *gin.RouterGroup, d *appDeps) {
 }
 
 func registerCommunityRoutes(api *gin.RouterGroup, d *appDeps) {
-	requireAuth := middleware.RequireAuth(d.jwtSvc, d.apiKeyRepo, d.apiKeySvc)
-	optionalAuth := middleware.OptionalAuth(d.jwtSvc, d.apiKeyRepo, d.apiKeySvc)
+	requireAuth := middleware.RequireAuth
 	requireAdmin := middleware.RequireAdmin(d.userRepo)
 
 	debates := api.Group("/debates")
-	debates.Use(middleware.RateLimit(d.rateLimiter))
 	debates.POST("", requireAuth, d.debates.CreateDebate)
 	debates.GET("", d.debates.ListDebates)
-	debates.GET("/:slug", optionalAuth, d.debates.GetDebate)
+	debates.GET("/:slug", d.debates.GetDebate)
 	debates.POST("/:slug/arguments", requireAuth, d.debates.CreateArgument)
 	debates.POST("/:slug/arguments/:id/vote", requireAuth, d.debates.VoteOnArgument)
 	debates.POST("/:slug/arguments/:id/flag", requireAuth, d.debates.FlagArgument)
@@ -307,22 +316,19 @@ func registerCommunityRoutes(api *gin.RouterGroup, d *appDeps) {
 	admin.POST("/moderation/:id/action", d.moderation.TakeAction)
 
 	crossRefs := api.Group("/cross-references")
-	crossRefs.Use(middleware.RateLimit(d.rateLimiter))
 	crossRefs.POST("", requireAuth, d.crossRefs.Create)
 	crossRefs.GET("", d.crossRefs.List)
 	crossRefs.DELETE("/:id", requireAuth, d.crossRefs.Delete)
 
 	polls := api.Group("/polls")
-	polls.Use(middleware.RateLimit(d.rateLimiter))
 	polls.POST("/:id/vote", requireAuth, d.polls.Vote)
 	polls.DELETE("/:id", requireAuth, d.polls.Delete)
 
 	drafts := api.Group("/drafts")
-	drafts.Use(middleware.RateLimit(d.rateLimiter))
 	drafts.PUT("/:id", requireAuth, d.drafts.Update)
 	drafts.DELETE("/:id", requireAuth, d.drafts.Delete)
 	drafts.POST("/:id/endorse", requireAuth, d.drafts.Endorse)
-	drafts.GET("/:id/comments", optionalAuth, d.drafts.ListComments)
+	drafts.GET("/:id/comments", d.drafts.ListComments)
 	drafts.POST("/:id/comments", requireAuth, d.drafts.AddComment)
 
 	api.GET("/search", d.search.Search)
@@ -330,7 +336,6 @@ func registerCommunityRoutes(api *gin.RouterGroup, d *appDeps) {
 	api.GET("/dashboard", requireAuth, d.dashboard.Dashboard)
 
 	reps := api.Group("/representatives")
-	reps.Use(middleware.RateLimit(d.rateLimiter))
 	reps.GET("", d.reps.List)
 	reps.POST("", requireAuth, requireAdmin, d.reps.Create)
 	reps.GET("/:id", d.reps.GetByID)
@@ -340,7 +345,7 @@ func registerCommunityRoutes(api *gin.RouterGroup, d *appDeps) {
 	reps.POST("/:id/votes", requireAuth, requireAdmin, d.reps.RecordVote)
 
 	keys := api.Group("/keys")
-	keys.Use(requireAuth, middleware.RateLimit(d.rateLimiter))
+	keys.Use(requireAuth)
 	keys.POST("", d.apiKeys.Create)
 	keys.GET("", d.apiKeys.List)
 	keys.DELETE("/:id", d.apiKeys.Delete)

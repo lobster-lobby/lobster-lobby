@@ -1,7 +1,11 @@
 package middleware
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 )
 
 func TestRateLimiter(t *testing.T) {
@@ -57,4 +61,42 @@ func TestRateLimiter(t *testing.T) {
 			t.Fatal("expected request to be blocked after exceeding custom limit")
 		}
 	})
+}
+
+func TestAuthenticatedBudgetsIndependentOfIP(t *testing.T) {
+	r := gin.New()
+	limiter := NewRateLimiter()
+	r.Use(func(c *gin.Context) {
+		switch c.Param("identity") {
+		case "key":
+			c.Set(ContextUserID, "user")
+			c.Set(ContextAuthMethod, "apikey")
+			c.Set("apiKeyID", "key")
+			c.Set("apiKeyRateLimit", 2)
+		case "jwt":
+			c.Set(ContextUserID, "user")
+			c.Set(ContextAuthMethod, "jwt")
+		}
+	}, RateLimit(limiter))
+	r.GET("/:identity", func(c *gin.Context) { c.Status(http.StatusOK) })
+	for _, tc := range []struct {
+		path     string
+		capacity int
+	}{
+		{"/anon", DefaultAnonymousRateLimit}, {"/key", 2}, {"/jwt", DefaultJWTRateLimit},
+	} {
+		for i := 0; i <= tc.capacity; i++ {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.RemoteAddr = "192.0.2.2:1234"
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			want := http.StatusOK
+			if i == tc.capacity {
+				want = http.StatusTooManyRequests
+			}
+			if w.Code != want {
+				t.Fatalf("%s request %d returned %d, want %d", tc.path, i+1, w.Code, want)
+			}
+		}
+	}
 }

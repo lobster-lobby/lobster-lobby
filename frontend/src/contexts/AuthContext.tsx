@@ -1,3 +1,4 @@
+import { refreshSession, authFailure } from './authRequests'
 import {
   createContext,
   useContext,
@@ -74,6 +75,7 @@ function userFromPayload(payload: AuthTokenPayload): User {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const refreshRef = useRef<AbortController | null>(null)
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   const navigateRef = useRef<ReturnType<typeof useNavigate>>(undefined)
 
@@ -81,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   navigateRef.current = navigate
 
   const clearAuth = useCallback(() => {
+    refreshRef.current?.abort()
     setAccessToken(null)
     setUser(null)
     if (refreshTimerRef.current) {
@@ -89,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const scheduleRefresh = useCallback(
-    (token: string) => {
+    function schedule(token: string) {
       const payload = parseJwt(token)
       if (!payload?.exp) return
 
@@ -102,20 +105,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       refreshTimerRef.current = setTimeout(async () => {
+        const controller = new AbortController()
+        refreshRef.current = controller
         try {
-          const res = await fetch('/api/auth/refresh', {
-            method: 'POST',
-            credentials: 'include',
-          })
-          if (!res.ok) throw new Error('Refresh failed')
-          const data = await res.json()
-          setAccessToken(data.token)
-          const newPayload = parseJwt(data.token)
+          const next = await refreshSession(controller.signal)
+          if (controller.signal.aborted) return
+          setAccessToken(next)
+          const newPayload = parseJwt(next)
           if (newPayload) {
             setUser(userFromPayload(newPayload))
-            scheduleRefresh(data.token)
+            schedule(next)
           }
         } catch {
+          if (controller.signal.aborted) return
           clearAuth()
           navigateRef.current?.('/login')
         }
@@ -126,7 +128,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setAuth = useCallback(
     (token: string) => {
+      refreshRef.current?.abort()
       setAccessToken(token)
+      setIsLoading(false)
       const payload = parseJwt(token)
       if (payload) {
         setUser(userFromPayload(payload))
@@ -138,30 +142,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Try to restore session on mount via refresh token cookie
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
+    refreshRef.current = controller
     async function tryRefresh() {
       try {
-        const res = await fetch('/api/auth/refresh', {
-          method: 'POST',
-          credentials: 'include',
-        })
-        if (res.ok) {
-          const data = await res.json()
-          if (!cancelled) {
-            setAuth(data.token)
-          }
-        }
+        const token = await refreshSession(controller.signal)
+        if (!controller.signal.aborted) setAuth(token)
       } catch {
-        // No valid session — that's fine
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false)
-        }
+        if (!controller.signal.aborted) setIsLoading(false)
       }
     }
     tryRefresh()
     return () => {
-      cancelled = true
+      refreshRef.current?.abort()
     }
   }, [setAuth])
 
@@ -210,8 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
 
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.message || 'Invalid credentials')
+        throw await authFailure(res, 'Invalid credentials')
       }
 
       const data = await res.json()
@@ -230,8 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.message || 'Registration failed')
+        throw await authFailure(res, 'Registration failed')
       }
 
       const body = await res.json()
@@ -241,6 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const logout = useCallback(async () => {
+    clearAuth()
     try {
       await fetch('/api/auth/logout', {
         method: 'POST',
@@ -249,7 +241,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Logout endpoint failure is non-critical
     }
-    clearAuth()
     navigateRef.current?.('/')
   }, [clearAuth])
 

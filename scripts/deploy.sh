@@ -29,7 +29,7 @@ load_env_file_defaults() {
             val="${val:1:${#val}-2}"
         fi
         case "$key" in
-            ENV|JWT_SECRET|CORS_ORIGINS)
+            ENV|JWT_SECRET|CORS_ORIGINS|TRUSTED_PROXIES)
                 if [ -z "${!key:-}" ]; then
                     printf -v "$key" '%s' "$val"
                 fi
@@ -44,6 +44,7 @@ preflight_env_check() {
     local ENV=""
     local JWT_SECRET=""
     local CORS_ORIGINS=""
+    local TRUSTED_PROXIES=""
 
     # Match backend/cmd/server/main.go (godotenv.Load() loads only .env from the working directory)
     local env_file="${ENV_FILE:-$DEPLOY_DIR/.env}"
@@ -74,6 +75,9 @@ preflight_env_check() {
     fi
 
     if [ "$env_val" != "development" ] && [ "$env_val" != "test" ]; then
+        if [ -z "${TRUSTED_PROXIES//[[:space:],]/}" ]; then
+            echo "Warning: TRUSTED_PROXIES is empty. Behind a reverse proxy, visitors share the proxy's request limits." >&2
+        fi
         local cors_cleaned="${CORS_ORIGINS:-}"
         cors_cleaned="${cors_cleaned//,/}"
         cors_cleaned="${cors_cleaned//[[:space:]]/}"

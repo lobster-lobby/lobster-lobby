@@ -41,6 +41,8 @@ func main() {
 		logger.Fatal("invalid configuration", zap.Error(err))
 	}
 
+	warnIfProxyUnset(cfg, logger)
+
 	mongo, err := repository.Connect(cfg.MongoDBURI, cfg.MongoDBDatabase)
 	if err != nil {
 		logger.Fatal("failed to connect to MongoDB", zap.Error(err))
@@ -61,7 +63,10 @@ func main() {
 		startSearchIndexRebuild(deps.policyRepo, deps.searchSvc, logger)
 	}
 
-	r := newRouter(cfg, deps, logger)
+	r, err := newRouter(cfg, deps, logger)
+	if err != nil {
+		logger.Fatal("invalid TRUSTED_PROXIES configuration", zap.Error(err))
+	}
 	runServer(cfg.Port, r, logger)
 }
 
@@ -122,4 +127,10 @@ func runServer(port string, handler http.Handler, logger *zap.Logger) {
 		logger.Fatal("server forced to shutdown", zap.Error(err))
 	}
 	logger.Info("server stopped")
+}
+
+func warnIfProxyUnset(cfg *config.Config, logger *zap.Logger) {
+	if len(cfg.TrustedProxies) == 0 && (cfg.Env == "production" || cfg.Env == "staging") {
+		logger.Warn("TRUSTED_PROXIES is empty. Behind a reverse proxy, visitors share the proxy's request limits.")
+	}
 }

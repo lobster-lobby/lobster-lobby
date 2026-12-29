@@ -90,7 +90,7 @@ func TestRequireAuth_JWT(t *testing.T) {
 
 	buildRouter := func() *gin.Engine {
 		r := gin.New()
-		r.GET("/protected", RequireAuth(jwtSvc, apiKeyStore, apiKeySvc), func(c *gin.Context) {
+		r.GET("/protected", OptionalAuth(jwtSvc, apiKeyStore, apiKeySvc), RequireAuth, func(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{
 				"userID":     c.GetString(ContextUserID),
 				"userType":   c.GetString(ContextUserType),
@@ -204,7 +204,7 @@ func TestRequireAuth_APIKey(t *testing.T) {
 	)
 
 	r := gin.New()
-	r.GET("/protected", RequireAuth(jwtSvc, store, apiKeySvc), func(c *gin.Context) {
+	r.GET("/protected", OptionalAuth(jwtSvc, store, apiKeySvc), RequireAuth, func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"userID":     c.GetString(ContextUserID),
 			"userType":   c.GetString(ContextUserType),

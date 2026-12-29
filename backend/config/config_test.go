@@ -116,3 +116,18 @@ func TestLoad_CORSOriginsValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestTrustedProxies(t *testing.T) {
+	t.Setenv("ENV", "test")
+	t.Setenv("JWT_SECRET", testJWTSecret(MinJWTSecretLength))
+	t.Setenv("TRUSTED_PROXIES", "")
+	cfg, err := Load()
+	if err != nil || cfg.TrustedProxies != nil {
+		t.Fatalf("expected no trusted proxies by default, err=%v", err)
+	}
+	t.Setenv("TRUSTED_PROXIES", " 192.0.2.1, , 2001:db8::/48 ")
+	cfg, err = Load()
+	if err != nil || strings.Join(cfg.TrustedProxies, ",") != "192.0.2.1,2001:db8::/48" {
+		t.Fatalf("unexpected trusted proxy parsing, err=%v", err)
+	}
+}
