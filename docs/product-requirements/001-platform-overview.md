@@ -203,11 +203,11 @@ Each policy has its own dashboard with tabbed modules.
 
 ## 9. Search
 
-**[LL-001-R35]** The platform MUST provide full-text search across all content types (policies, debates, research).
+**[LL-001-R35]** The platform MUST provide full-text search of policy titles, summaries, tags and bill numbers. The cross-reference picker MUST read the search response’s `results` array, exclude the current policy and link each selection as a policy. Search does not include research or debate entries.
 
 **[LL-001-R36]** The platform MUST provide semantic search for policy similarity matching.
 
-**[LL-001-R37]** Search results MUST be filterable by content type, policy level, date range, and engagement metrics.
+**[LL-001-R37]** Search results MUST be filterable by policy type, level, state and status.
 
 ---
 

@@ -1,3 +1,4 @@
+import { policyReferences } from './referenceSearch'
 import { useEffect, useState, useCallback } from 'react'
 import { getAccessToken } from '../hooks/useAuth'
 
@@ -80,22 +81,12 @@ export function CrossReferences({ entityType, entityId }: Props) {
     }
     setSearching(true)
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&types=research,debate,policy`, {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       })
       if (res.ok) {
         const data = await res.json()
-        const results: Array<{ id: string; title: string; type: string }> = []
-        ;(data.policies || []).forEach((p: { id: string; title: string }) =>
-          results.push({ id: p.id, title: p.title, type: 'policy' })
-        )
-        ;(data.research || []).forEach((r: { id: string; title: string }) =>
-          results.push({ id: r.id, title: r.title, type: 'research' })
-        )
-        ;(data.debates || []).forEach((d: { id: string; title: string }) =>
-          results.push({ id: d.id, title: d.title, type: 'debate' })
-        )
-        setSearchResults(results.filter(r => !(r.id === entityId && r.type === entityType)))
+        setSearchResults(policyReferences(data, entityType, entityId))
       }
     } catch {
       // ignore
@@ -157,7 +148,7 @@ export function CrossReferences({ entityType, entityId }: Props) {
         <div style={{ marginBottom: '1rem', padding: '0.75rem', background: '#f9fafb', borderRadius: '0.5rem', border: '1px solid #e5e7eb' }}>
           <input
             type="text"
-            placeholder="Search by title..."
+            placeholder="Search policies..."
             value={searchQuery}
             onChange={e => handleSearch(e.target.value)}
             style={{ width: '100%', padding: '0.5rem', border: '1px solid #d1d5db', borderRadius: '0.375rem', fontSize: '0.9rem' }}

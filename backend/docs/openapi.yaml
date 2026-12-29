@@ -3419,6 +3419,14 @@ paths:
           schema:
             type: string
             enum: [federal, state]
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
         - name: page
           in: query
           schema:
@@ -3431,7 +3439,7 @@ paths:
             default: 20
       responses:
         '200':
-          description: Search results
+          description: Policy hits only. The type of a hit is its policy subtype.
           content:
             application/json:
               schema:
@@ -3440,7 +3448,21 @@ paths:
                   results:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Policy'
+                      type: object
+                      required: [id, title, type]
+                      properties:
+                        id:
+                          type: string
+                        title:
+                          type: string
+                        type:
+                          type: string
+                  page:
+                    type: integer
+                  perPage:
+                    type: integer
+                  query:
+                    type: string
                   total:
                     type: integer
 

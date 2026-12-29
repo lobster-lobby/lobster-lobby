@@ -244,12 +244,8 @@ X-API-Key: ll_live_abc123...
 
 ## Search Architecture
 
-Meilisearch provides both full-text and semantic search:
+The full-text search endpoint queries the Meilisearch policy index by title, summary, tags and bill number. It returns a paginated `results` array. The cross-reference picker treats every hit as a policy. The hit’s `type` describes the kind of policy. Debate, research and representative records are outside this index.
 
-- **Policy search**: Title, summary, tags, bill number
-- **Debate search**: Comment content, position
-- **Research search**: Title, content, source titles
-- **Representative search**: Name, state, district, party
 - **Similarity matching**: When creating new policies, find existing similar ones to nudge users toward collaboration
 
 ## Deployment
