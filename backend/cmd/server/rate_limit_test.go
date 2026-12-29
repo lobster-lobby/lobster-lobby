@@ -46,7 +46,7 @@ func TestAuthIPLimits(t *testing.T) {
 		path   string
 		status int
 	}{
-		{"/api/auth/login", 400}, {"/api/auth/register", 400}, {"/api/auth/refresh", 401},
+		{"/api/auth/login", 400}, {"/api/auth/register", 400},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			r := limitRouter(t, "192.0.2.1")

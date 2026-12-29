@@ -200,8 +200,9 @@ export default function ApiDocs() {
             <p>
               Signed-in users get 120 requests per minute. API keys default to 60
               requests per minute per key. Anonymous requests share 60 per minute
-              per IP. Sign-in, registration and session refresh share a separate
-              limit of 10 per minute per IP.
+              per IP. Sign-in and registration share 10 requests per minute per IP.
+              Session refresh has a separate limit of 30 per minute per IP.
+              IPv6 limits apply per /64.
             </p>
             <p>
               When rate limited, you'll receive a <code>429 Too Many Requests</code> response

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -146,6 +148,14 @@ func newRouter(cfg *config.Config, deps *appDeps, logger *zap.Logger) (*gin.Engi
 		gin.SetMode(gin.ReleaseMode)
 	}
 
+	for _, proxy := range cfg.TrustedProxies {
+		if _, network, err := net.ParseCIDR(proxy); err == nil {
+			ones, bits := network.Mask.Size()
+			if ones == 0 || (bits == 128 && ones == 96 && network.IP.To4() != nil) {
+				return nil, errors.New("trusted proxy range cannot cover every address")
+			}
+		}
+	}
 	r := gin.New()
 	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		return nil, err
@@ -160,7 +170,7 @@ func newRouter(cfg *config.Config, deps *appDeps, logger *zap.Logger) (*gin.Engi
 	auth := r.Group("/api/auth", middleware.AuthRateLimit(deps.rateLimiter))
 	auth.POST("/register", deps.auth.Register)
 	auth.POST("/login", deps.auth.Login)
-	auth.POST("/refresh", deps.auth.Refresh)
+	r.POST("/api/auth/refresh", middleware.RefreshRateLimit(deps.rateLimiter), deps.auth.Refresh)
 
 	// Resolve identity once before choosing the bucket, including on protected routes.
 	api := r.Group("/api", middleware.OptionalAuth(deps.jwtSvc, deps.apiKeyRepo, deps.apiKeySvc),

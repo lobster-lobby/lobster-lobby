@@ -12,7 +12,7 @@ info:
     - **API Key**: Obtain via `/api/keys` (requires auth). Pass as `X-API-Key` header
 
     ## Rate Limiting
-    Login, registration and refresh share 10 requests per minute per client IP.
+    Login and registration share 10 requests per minute per client IP. Refresh has a separate limit of 30 per minute. IPv6 addresses share limits per /64.
     Other operations share 60 per minute per anonymous IP, 120 per JWT user or
     60 per API key unless overridden for that key. Buckets start full and refill
     continuously on each server instance. Rate-limited responses

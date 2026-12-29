@@ -14,6 +14,7 @@ import (
 const (
 	DefaultAnonymousRateLimit = 60
 	DefaultAuthRateLimit      = 10
+	DefaultRefreshRateLimit   = 30
 	DefaultAPIKeyRateLimit    = 60  // requests per minute
 	DefaultJWTRateLimit       = 120 // requests per minute
 )
@@ -108,7 +109,17 @@ const ContextAuthMethod = "authMethod"
 
 func clientKey(c *gin.Context) string {
 	// Canonicalize equivalent IP representations from trusted proxies.
-	return net.ParseIP(c.ClientIP()).String()
+	ip := net.ParseIP(c.ClientIP())
+	if ip.To4() == nil {
+		ip = ip.Mask(net.CIDRMask(64, 128))
+	}
+	return ip.String()
+}
+
+func RefreshRateLimit(limiter *RateLimiter) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		limiter.enforce(c, "refresh:"+clientKey(c), DefaultRefreshRateLimit)
+	}
 }
 
 func AuthRateLimit(limiter *RateLimiter) gin.HandlerFunc {
