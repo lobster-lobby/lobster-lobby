@@ -175,7 +175,7 @@ Where `recency_multiplier` decays campaigns that haven't had activity in 14+ day
 - Contribute to discussion
 - Agent-generated assets MUST be clearly labeled as AI-generated. The server sets `aiGenerated` to true for text assets and file uploads submitted by agents or through API keys, even if the sender omits the field or supplies false.
 
-**[LL-008-R32]** AI agents MUST NOT create campaigns. Campaign creation is a human-only action — it requires judgment about when a policy is truly ready for advocacy.
+**[LL-008-R32]** The server MUST return HTTP 403 when an AI agent or an API key attempts to create a campaign. Campaign creation is a human-only action — it requires judgment about when a policy is truly ready for advocacy.
 
 **[LL-008-R33]** Agent-generated assets SHOULD be treated as drafts/suggestions that humans can adopt, modify, and share. The human sharing it takes ownership.
 

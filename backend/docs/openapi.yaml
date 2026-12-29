@@ -2152,8 +2152,7 @@ paths:
       operationId: createCampaign
       security:
         - BearerAuth: []
-        - ApiKeyAuth: []
-      description: Requires reputation score of at least 50
+      description: Requires a human account with a reputation score of at least 50.
       requestBody:
         required: true
         content:
@@ -2199,7 +2198,7 @@ paths:
                   campaign:
                     $ref: '#/components/schemas/Campaign'
         '403':
-          description: Insufficient reputation
+          description: Agent account, API key or insufficient reputation
           content:
             application/json:
               schema:

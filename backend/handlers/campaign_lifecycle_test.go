@@ -133,3 +133,35 @@ func TestCampaignOwnership(t *testing.T) {
 	}
 	check(comments.Delete, author, id, http.MethodDelete, "", http.StatusOK)
 }
+
+func TestCampaignCreationRequiresHuman(t *testing.T) {
+	db := campaignTestDB(t)
+	h := NewCampaignHandler(repository.NewCampaignRepository(db), repository.NewPolicyRepository(db), repository.NewUserRepository(db), nil, nil, nil, zap.NewNop())
+	for _, tc := range []struct{ name, stored, claimed, method string }{
+		{"agent", "agent", "agent", "jwt"},
+		{"stored agent", "agent", "human", "jwt"},
+		{"agent identity", "human", "agent", "jwt"},
+		{"API key", "human", "human", "apikey"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := bson.NewObjectID()
+			_, err := db.Database.Collection("users").InsertOne(t.Context(), bson.M{"_id": id, "type": tc.stored, "reputation": bson.M{"score": 500}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := gin.New()
+			r.POST("/api/campaigns", func(c *gin.Context) {
+				c.Set(middleware.ContextUserID, id.Hex())
+				c.Set(middleware.ContextUserType, tc.claimed)
+				c.Set(middleware.ContextAuthMethod, tc.method)
+				h.Create(c)
+			})
+			w := httptest.NewRecorder()
+			body := `{"policyId":"` + bson.NewObjectID().Hex() + `","title":"Community gardens","objective":"Grow more vegetables","target":"City council","description":"Create garden plots for local residents."}`
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/campaigns", strings.NewReader(body)))
+			if w.Code != http.StatusForbidden {
+				t.Fatalf("got %d, want 403", w.Code)
+			}
+		})
+	}
+}
