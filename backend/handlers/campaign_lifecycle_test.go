@@ -17,7 +17,8 @@ import (
 	"github.com/lobster-lobby/lobster-lobby/repository"
 )
 
-func TestCampaignContributionStatus(t *testing.T) {
+func campaignTestDB(t *testing.T) *repository.MongoDB {
+	t.Helper()
 	uri := os.Getenv("MONGODB_TEST_URI")
 	if uri == "" {
 		uri = os.Getenv("MONGODB_URI")
@@ -37,6 +38,11 @@ func TestCampaignContributionStatus(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	return db
+}
+
+func TestCampaignContributionStatus(t *testing.T) {
+	db := campaignTestDB(t)
 	campaigns := repository.NewCampaignRepository(db)
 	users := repository.NewUserRepository(db)
 	uid := bson.NewObjectID()
@@ -69,4 +75,61 @@ func TestCampaignContributionStatus(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestCampaignOwnership(t *testing.T) {
+	db := campaignTestDB(t)
+	add := func(collection string, fields bson.M) bson.ObjectID {
+		t.Helper()
+		id := bson.NewObjectID()
+		fields["_id"] = id
+		if _, err := db.Database.Collection(collection).InsertOne(t.Context(), fields); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	creator := add("users", bson.M{"role": "user", "reputation": bson.M{"score": 50}})
+	author := add("users", bson.M{"role": "user", "reputation": bson.M{"score": 49}})
+	moderator := add("users", bson.M{"role": "moderator"})
+	admin := add("users", bson.M{"role": "admin"})
+	id := add("campaigns", bson.M{"createdBy": creator, "status": "active"})
+	comment := add("campaign_comments", bson.M{"campaignId": id, "authorId": author})
+	key := add("api_keys", bson.M{"userId": author, "revoked": false})
+	users := repository.NewUserRepository(db)
+	campaigns := repository.NewCampaignRepository(db)
+	h := NewCampaignHandler(campaigns, repository.NewPolicyRepository(db), users, nil, nil, nil, zap.NewNop())
+	comments := NewCampaignCommentHandler(repository.NewCampaignCommentRepository(db), campaigns, users, nil, nil, zap.NewNop())
+	keys := NewAPIKeyHandler(repository.NewAPIKeyRepository(db), nil)
+	check := func(handler gin.HandlerFunc, actor, target bson.ObjectID, method, body string, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Params = gin.Params{{Key: "id", Value: target.Hex()}, {Key: "commentId", Value: comment.Hex()}}
+		c.Set(middleware.ContextUserID, actor.Hex())
+		c.Request = httptest.NewRequest(method, "/", strings.NewReader(body))
+		handler(c)
+		if w.Code != want {
+			t.Fatalf("%s returned %d, want %d", method, w.Code, want)
+		}
+	}
+	policy := add("policies", bson.M{"status": "ready_for_campaign"})
+	body := `{"policyId":"` + policy.Hex() + `","title":"Community gardens","objective":"Grow more vegetables","target":"City council","description":"Create garden plots for local residents."}`
+	check(h.Create, author, id, http.MethodPost, body, http.StatusForbidden)
+	check(h.Create, creator, id, http.MethodPost, body, http.StatusCreated)
+	check(h.UpdateStatus, author, id, http.MethodPatch, `{"status":"completed"}`, http.StatusForbidden)
+	check(h.UpdateStatus, creator, id, http.MethodPatch, `{"status":"paused"}`, http.StatusOK)
+	check(h.UpdateStatus, moderator, id, http.MethodPatch, `{"status":"active"}`, http.StatusOK)
+	check(comments.TogglePin, moderator, id, http.MethodPut, "", http.StatusForbidden)
+	check(comments.TogglePin, creator, id, http.MethodPut, "", http.StatusOK)
+	check(comments.TogglePin, admin, id, http.MethodPut, "", http.StatusOK)
+	check(comments.Delete, creator, id, http.MethodDelete, "", http.StatusForbidden)
+	check(keys.Delete, creator, key, http.MethodDelete, "", http.StatusNotFound)
+	if err := db.Database.Collection("api_keys").FindOne(t.Context(), bson.M{"_id": key, "revoked": false}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	check(keys.Delete, author, key, http.MethodDelete, "", http.StatusOK)
+	if err := db.Database.Collection("api_keys").FindOne(t.Context(), bson.M{"_id": key, "revoked": true}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	check(comments.Delete, author, id, http.MethodDelete, "", http.StatusOK)
 }
