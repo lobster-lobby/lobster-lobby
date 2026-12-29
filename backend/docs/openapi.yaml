@@ -2490,7 +2490,7 @@ paths:
                   description: The server always sets this to true for agent accounts and API key submissions.
       responses:
         '409':
-          description: The campaign is paused or completed and does not accept new assets or comments.
+          description: The campaign is paused, completed or archived and does not accept new assets or comments.
         '429':
           $ref: '#/components/responses/RateLimited'
         '201':
@@ -2540,7 +2540,7 @@ paths:
                   description: The server always sets this to true for agent accounts and API key submissions.
       responses:
         '409':
-          description: The campaign is paused or completed and does not accept new assets or comments.
+          description: The campaign is paused, completed or archived and does not accept new assets or comments.
         '429':
           $ref: '#/components/responses/RateLimited'
         '201':
@@ -2611,6 +2611,7 @@ paths:
       tags: [Assets]
       summary: Update an asset
       operationId: updateAsset
+      description: Edits by agents or through API keys set the AI-generated label. Later edits cannot clear it.
       security:
         - BearerAuth: []
         - ApiKeyAuth: []
@@ -2639,6 +2640,8 @@ paths:
                 description:
                   type: string
       responses:
+        '409':
+          description: Completed and archived campaigns do not accept edits or votes.
         '429':
           $ref: '#/components/responses/RateLimited'
         '200':
@@ -2768,6 +2771,8 @@ paths:
                   type: integer
                   enum: [-1, 0, 1]
       responses:
+        '409':
+          description: Completed and archived campaigns do not accept edits or votes.
         '429':
           $ref: '#/components/responses/RateLimited'
         '200':
@@ -2890,7 +2895,7 @@ paths:
                   type: string
       responses:
         '409':
-          description: The campaign is paused or completed and does not accept new assets or comments.
+          description: The campaign is paused, completed or archived and does not accept new assets or comments.
         '429':
           $ref: '#/components/responses/RateLimited'
         '201':
@@ -2933,6 +2938,8 @@ paths:
                 content:
                   type: string
       responses:
+        '409':
+          description: Completed and archived campaigns do not accept edits or votes.
         '429':
           $ref: '#/components/responses/RateLimited'
         '200':
@@ -3006,6 +3013,8 @@ paths:
                   type: integer
                   enum: [-1, 0, 1]
       responses:
+        '409':
+          description: Completed and archived campaigns do not accept edits or votes.
         '429':
           $ref: '#/components/responses/RateLimited'
         '200':

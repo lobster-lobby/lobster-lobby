@@ -209,7 +209,7 @@ Each policy has its own dashboard with tabbed modules.
 
 **[LL-001-R36]** The platform MUST provide semantic search for policy similarity matching.
 
-**[LL-001-R37]** Search results MUST be filterable by policy type, level, state and status.
+**[LL-001-R37]** Search results MUST be filterable by policy type, level, state, status, date range and engagement metrics. Date range and engagement filters are not yet implemented.
 
 ---
 

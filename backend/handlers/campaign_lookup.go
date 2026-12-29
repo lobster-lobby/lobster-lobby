@@ -23,8 +23,36 @@ func ResolveCampaign(ctx context.Context, campaigns *repository.CampaignReposito
 
 func campaignAcceptsContributions(c *gin.Context, campaign *models.Campaign) bool {
 	switch campaign.Status {
-	case models.CampaignStatusPaused, models.CampaignStatusCompleted:
+	case models.CampaignStatusPaused, models.CampaignStatusCompleted, models.CampaignStatusArchived:
 		respondError(c, http.StatusConflict, "This campaign is "+string(campaign.Status)+" and does not accept new assets or comments.")
+		return false
+	}
+	return true
+}
+
+type campaignWrite int
+
+const (
+	newContribution campaignWrite = iota
+	editOrVote
+)
+
+// Recheck after reading the request body, which may take a long time for uploads.
+func campaignWritable(c *gin.Context, campaigns AssetCampaignStore, id bson.ObjectID, action campaignWrite) bool {
+	campaign, err := campaigns.GetByID(c, id.Hex())
+	if err != nil {
+		respondError(c, http.StatusInternalServerError, "failed to check campaign status")
+		return false
+	}
+	if campaign == nil {
+		respondError(c, http.StatusNotFound, "campaign not found")
+		return false
+	}
+	if action == newContribution {
+		return campaignAcceptsContributions(c, campaign)
+	}
+	if campaign.Status == models.CampaignStatusCompleted || campaign.Status == models.CampaignStatusArchived {
+		respondError(c, http.StatusConflict, "This campaign is "+string(campaign.Status)+" and does not accept edits or votes.")
 		return false
 	}
 	return true

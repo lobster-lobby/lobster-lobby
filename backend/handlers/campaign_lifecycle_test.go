@@ -51,7 +51,7 @@ func TestCampaignContributionStatus(t *testing.T) {
 	}
 	assets := NewAssetHandler(nil, campaigns, users, nil, nil, zap.NewNop())
 	comments := NewCampaignCommentHandler(nil, campaigns, users, nil, nil, zap.NewNop())
-	for _, status := range []string{"paused", "completed", "active"} {
+	for _, status := range []string{"paused", "completed", "archived", "active"} {
 		id := bson.NewObjectID()
 		if _, err := db.Database.Collection("campaigns").InsertOne(t.Context(), bson.M{"_id": id, "status": status}); err != nil {
 			t.Fatal(err)

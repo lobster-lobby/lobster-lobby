@@ -20,7 +20,11 @@ import (
 )
 
 func agentSubmission(c *gin.Context, user *models.User) bool {
-	return user.Type == "agent" || c.GetString(middleware.ContextUserType) == "agent" ||
+	return user.Type == "agent" || agentRequest(c)
+}
+
+func agentRequest(c *gin.Context) bool {
+	return c.GetString(middleware.ContextUserType) == "agent" ||
 		c.GetString(middleware.ContextAuthMethod) == "apikey"
 }
 
@@ -237,6 +241,9 @@ func (h *AssetHandler) CreateTextAsset(c *gin.Context) {
 		return
 	}
 
+	if !campaignWritable(c, h.campaigns, campaign.ID, newContribution) {
+		return
+	}
 	if err := h.assets.Create(c, asset); err != nil {
 		reqLog(c, h.logger).Error("failed to create asset", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create asset")
@@ -381,6 +388,9 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	}
 
 	// Create directory structure from DB campaign ID and asset ID
+	if !campaignWritable(c, h.campaigns, campaign.ID, newContribution) {
+		return
+	}
 	dirPath, err := resolveAssetDir(h.baseDir(), campaign.ID, asset.ID)
 	if err != nil {
 		reqLog(c, h.logger).Error("failed to resolve asset directory", zap.Error(err))
@@ -404,6 +414,14 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 		respondError(c, http.StatusInternalServerError, "failed to save file")
 		return
 	}
+	saved := false
+	defer func() {
+		if !saved {
+			if rmErr := os.RemoveAll(dirPath); rmErr != nil {
+				reqLog(c, h.logger).Warn("failed to clean up asset directory", zap.Error(rmErr))
+			}
+		}
+	}()
 	dstClosed := false
 	defer func() {
 		if !dstClosed {
@@ -429,15 +447,16 @@ func (h *AssetHandler) UploadAsset(c *gin.Context) {
 	asset.FileURL = fmt.Sprintf("/api/campaigns/%s/assets/%s/file", campaign.ID.Hex(), asset.ID.Hex())
 	asset.FileName = safeFilename
 
+	if !campaignWritable(c, h.campaigns, campaign.ID, newContribution) {
+		return
+	}
 	if err := h.assets.Create(c, asset); err != nil {
-		// Clean up file on error
-		if rmErr := os.RemoveAll(dirPath); rmErr != nil {
-			reqLog(c, h.logger).Warn("failed to clean up asset directory after create error", zap.String("dir", dirPath), zap.Error(rmErr))
-		}
 		reqLog(c, h.logger).Error("failed to create asset", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create asset")
 		return
 	}
+
+	saved = true
 
 	// Update campaign asset count
 	h.updateCampaignAssetCount(c, campaign.ID.Hex())
@@ -654,6 +673,9 @@ func (h *AssetHandler) Vote(c *gin.Context) {
 		return
 	}
 
+	if !campaignWritable(c, h.campaigns, asset.CampaignID, editOrVote) {
+		return
+	}
 	if err := h.assets.SetVote(c, assetID, userIDStr.(string), req.Value); err != nil {
 		reqLog(c, h.logger).Error("failed to set vote", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to vote")
@@ -813,6 +835,12 @@ func (h *AssetHandler) Update(c *gin.Context) {
 		return
 	}
 
+	if !campaignWritable(c, h.campaigns, asset.CampaignID, editOrVote) {
+		return
+	}
+	if agentRequest(c) {
+		updates["aiGenerated"] = true
+	}
 	updatedAsset, err := h.assets.Update(c, assetID, updates)
 	if err != nil {
 		reqLog(c, h.logger).Error("failed to update asset", zap.Error(err))

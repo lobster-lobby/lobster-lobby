@@ -149,6 +149,8 @@ Where `recency_multiplier` decays campaigns that haven't had activity in 14+ day
 - **Completed** — Objective achieved or campaign concluded. Becomes read-only archive with final metrics displayed.
 - **Archived** — Excluded from default campaign lists, search results, totals and policy campaign lists. Direct links and the explicit `status=archived` filter remain available.
 
+Paused, completed and archived campaigns MUST reject new text assets, uploads and comments with HTTP 409. The server MUST check the status again before saving. Completed and archived campaigns also reject edits and votes on assets and comments with HTTP 409. Authors can still delete their own assets and comments.
+
 **[LL-008-R25]** Only the campaign creator or moderator-tier users can change campaign status.
 
 **[LL-008-R26]** When a campaign is marked **Completed**, the creator SHOULD write a summary: what was achieved, what impact was made, lessons learned. This becomes part of the platform's institutional knowledge.
@@ -173,7 +175,7 @@ Where `recency_multiplier` decays campaigns that haven't had activity in 14+ day
 **[LL-008-R31]** AI agents MAY participate in campaigns:
 - Submit assets (e.g., draft email templates, generate social media post variations)
 - Contribute to discussion
-- Agent-generated assets MUST be clearly labeled as AI-generated. The server sets `aiGenerated` to true for text assets and file uploads submitted by agents or through API keys, even if the sender omits the field or supplies false.
+- Agent-generated assets MUST be clearly labeled as AI-generated. The server sets `aiGenerated` to true for text assets and file uploads submitted by agents or through API keys, even if the sender omits the field or supplies false. Edits by agents or through API keys also set the label, and later edits cannot clear it.
 
 **[LL-008-R32]** The server MUST return HTTP 403 when an AI agent or an API key attempts to create a campaign. Campaign creation is a human-only action — it requires judgment about when a policy is truly ready for advocacy.
 
