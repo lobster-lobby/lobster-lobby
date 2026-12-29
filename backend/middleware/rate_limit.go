@@ -2,6 +2,8 @@ package middleware
 
 import (
 	"fmt"
+	"math"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -10,8 +12,11 @@ import (
 )
 
 const (
-	DefaultAPIKeyRateLimit = 60  // requests per minute
-	DefaultJWTRateLimit    = 120 // requests per minute
+	DefaultAnonymousRateLimit = 60
+	DefaultAuthRateLimit      = 10
+	DefaultRefreshRateLimit   = 30
+	DefaultAPIKeyRateLimit    = 60  // requests per minute
+	DefaultJWTRateLimit       = 120 // requests per minute
 )
 
 type tokenBucket struct {
@@ -102,11 +107,32 @@ func (rl *RateLimiter) Allow(key string, ratePerMinute int) (bool, float64) {
 
 const ContextAuthMethod = "authMethod"
 
+func clientKey(c *gin.Context) string {
+	// Canonicalize equivalent IP representations from trusted proxies.
+	ip := net.ParseIP(c.ClientIP())
+	if ip.To4() == nil {
+		ip = ip.Mask(net.CIDRMask(64, 128))
+	}
+	return ip.String()
+}
+
+func RefreshRateLimit(limiter *RateLimiter) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		limiter.enforce(c, "refresh:"+clientKey(c), DefaultRefreshRateLimit)
+	}
+}
+
+func AuthRateLimit(limiter *RateLimiter) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		limiter.enforce(c, "auth:"+clientKey(c), DefaultAuthRateLimit)
+	}
+}
+
 func RateLimit(limiter *RateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID, exists := c.Get(ContextUserID)
 		if !exists {
-			c.Next()
+			limiter.enforce(c, "anonymous:"+clientKey(c), DefaultAnonymousRateLimit)
 			return
 		}
 
@@ -133,19 +159,23 @@ func RateLimit(limiter *RateLimiter) gin.HandlerFunc {
 			rateLimit = DefaultJWTRateLimit
 		}
 
-		allowed, retryAfter := limiter.Allow(key, rateLimit)
-		if !allowed {
-			retryAfterStr := fmt.Sprintf("%.0f", retryAfter)
-			c.Header("Retry-After", retryAfterStr)
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, APIError{
-				Error:      "rate limit exceeded",
-				Code:       ErrCodeRateLimited,
-				RequestID:  GetRequestID(c),
-				RetryAfter: retryAfterStr,
-			})
-			return
-		}
-
-		c.Next()
+		limiter.enforce(c, key, rateLimit)
 	}
+}
+
+func (rl *RateLimiter) enforce(c *gin.Context, key string, rateLimit int) {
+	allowed, retryAfter := rl.Allow(key, rateLimit)
+	if !allowed {
+		retryAfterStr := fmt.Sprintf("%.0f", math.Ceil(retryAfter))
+		c.Header("Retry-After", retryAfterStr)
+		c.AbortWithStatusJSON(http.StatusTooManyRequests, APIError{
+			Error:      "rate limit exceeded",
+			Code:       ErrCodeRateLimited,
+			RequestID:  GetRequestID(c),
+			RetryAfter: retryAfterStr,
+		})
+		return
+	}
+
+	c.Next()
 }

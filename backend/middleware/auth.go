@@ -27,23 +27,13 @@ const (
 
 const lastUsedDebounce = 1 * time.Minute
 
-func RequireAuth(jwtSvc *services.JWTService, apiKeyRepo APIKeyStore, apiKeySvc *services.APIKeyService) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if tryAPIKeyAuth(c, apiKeyRepo, apiKeySvc) {
-			c.Next()
-			return
-		}
-
-		claims, err := extractClaims(c, jwtSvc)
-		if err != nil || claims == nil {
-			AbortWithError(c, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		c.Set(ContextUserID, claims.Subject)
-		c.Set(ContextUserType, claims.Type)
-		c.Set(ContextAuthMethod, "jwt")
-		c.Next()
+// RequireAuth runs after OptionalAuth has resolved the request identity.
+func RequireAuth(c *gin.Context) {
+	if _, ok := c.Get(ContextUserID); !ok {
+		AbortWithError(c, http.StatusUnauthorized, "unauthorized")
+		return
 	}
+	c.Next()
 }
 
 func OptionalAuth(jwtSvc *services.JWTService, apiKeyRepo APIKeyStore, apiKeySvc *services.APIKeyService) gin.HandlerFunc {
