@@ -47,6 +47,8 @@ Lobster Lobby is an open-source, non-profit platform that crowdsources policy re
 
 **[LL-001-R43]** The API does NOT follow this same rule. API endpoints MAY require authentication (via JWT or API key) for both read and write operations. Public frontend access is achieved through the web application, not through unrestricted API access. This allows rate limiting, abuse prevention, and usage tracking at the API level while keeping the user-facing experience open.
 
+**[LL-001-R45]** Anonymous API requests MUST share a per-IP budget of 60 requests per minute. Login, registration and token refresh MUST share a separate, stricter budget of 10 requests per minute per IP. Each budget starts full and refills continuously. The API MUST return HTTP 429 with a Retry-After header when a budget is exhausted. Only configured trusted proxies may supply client addresses. Clients behind the same trusted proxy MUST retain independent budgets.
+
 **[LL-001-R44]** Unauthenticated visitors MUST see clear, non-intrusive prompts to register when they attempt a participation action (e.g., clicking "Join Debate" shows a login/register modal, not a redirect).
 
 ---

@@ -17,6 +17,7 @@ var validEnvs = map[string]bool{
 }
 
 type Config struct {
+	TrustedProxies    []string
 	Port              string
 	MongoDBURI        string
 	MongoDBDatabase   string
@@ -53,7 +54,15 @@ func Load() (*Config, error) {
 		}
 	}
 
+	var proxies []string
+	for _, entry := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
+		if proxy := strings.TrimSpace(entry); proxy != "" {
+			proxies = append(proxies, proxy)
+		}
+	}
+
 	return &Config{
+		TrustedProxies:    proxies,
 		Port:              getEnv("PORT", "8090"),
 		MongoDBURI:        getEnv("MONGODB_URI", "mongodb://localhost:27017"),
 		MongoDBDatabase:   getEnv("MONGODB_DATABASE", "lobster_lobby"),

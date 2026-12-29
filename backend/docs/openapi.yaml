@@ -12,7 +12,10 @@ info:
     - **API Key**: Obtain via `/api/keys` (requires auth). Pass as `X-API-Key` header
 
     ## Rate Limiting
-    The API implements rate limiting on most endpoints. Rate-limited responses
+    Login, registration and refresh share 10 requests per minute per client IP.
+    Other operations share 60 per minute per anonymous IP, 120 per JWT user or
+    60 per API key unless overridden for that key. Buckets start full and refill
+    continuously on each server instance. Rate-limited responses
     return HTTP 429 with a `Retry-After` header and the standard `Error` JSON shape
     with `code: "RATE_LIMITED"`.
 
@@ -73,6 +76,19 @@ components:
       in: header
       name: X-API-Key
       description: API key for programmatic access
+
+  responses:
+    RateLimited:
+      description: Request budget exhausted
+      headers:
+        Retry-After:
+          description: Seconds until retry
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
 
   schemas:
     Error:
@@ -737,6 +753,8 @@ paths:
       summary: Health check
       operationId: healthCheck
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Service is healthy
           content:
@@ -778,6 +796,8 @@ paths:
                 displayName:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: User created successfully
           content:
@@ -825,6 +845,8 @@ paths:
                 password:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Login successful
           content:
@@ -861,6 +883,8 @@ paths:
                 refreshToken:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Tokens refreshed
           content:
@@ -888,6 +912,8 @@ paths:
         - BearerAuth: []
         - ApiKeyAuth: []
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Current user info
           content:
@@ -916,6 +942,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: User profile
           content:
@@ -954,6 +982,8 @@ paths:
                 district:
                   $ref: '#/components/schemas/District'
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Profile updated
           content:
@@ -977,6 +1007,8 @@ paths:
         - BearerAuth: []
         - ApiKeyAuth: []
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Account deleted
           content:
@@ -1015,6 +1047,8 @@ paths:
                   type: string
                   minLength: 8
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Password changed
           content:
@@ -1078,6 +1112,8 @@ paths:
             type: string
           description: Filter by creator user ID
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of policies
           content:
@@ -1145,6 +1181,8 @@ paths:
                   type: boolean
                   default: false
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Policy created
           content:
@@ -1195,6 +1233,8 @@ paths:
                 summary:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Similar policies
           content:
@@ -1222,6 +1262,8 @@ paths:
             type: string
           description: Policy ID or slug
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Policy details
           content:
@@ -1270,6 +1312,8 @@ paths:
                 externalUrl:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Policy updated
           content:
@@ -1299,6 +1343,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Policy archived
           content:
@@ -1330,6 +1376,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Bookmark toggled
           content:
@@ -1377,6 +1425,8 @@ paths:
                   items:
                     type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Amendment created
           content:
@@ -1399,6 +1449,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of campaigns
           content:
@@ -1446,6 +1498,8 @@ paths:
             type: integer
             default: 20
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of comments
           content:
@@ -1490,6 +1544,8 @@ paths:
                 parentId:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Comment created
           content:
@@ -1517,6 +1573,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of replies
           content:
@@ -1559,6 +1617,8 @@ paths:
                 content:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Comment updated
           content:
@@ -1600,6 +1660,8 @@ paths:
                   type: integer
                   enum: [-1, 0, 1]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Reaction recorded
           content:
@@ -1624,6 +1686,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: User stance
           content:
@@ -1659,6 +1723,8 @@ paths:
                   type: string
                   enum: [support, oppose, neutral]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Stance set
           content:
@@ -1681,6 +1747,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Summary points
           content:
@@ -1722,6 +1790,8 @@ paths:
                   type: string
                   enum: [support, oppose, neutral]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Summary point created
           content:
@@ -1752,6 +1822,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Point endorsed
           content:
@@ -1780,6 +1852,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Endorsement removed
           content:
@@ -1805,6 +1879,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Nomination recorded
           content:
@@ -1830,6 +1906,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Endorsement recorded
           content:
@@ -1852,6 +1930,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Campaign readiness info
           content:
@@ -1901,6 +1981,8 @@ paths:
             type: integer
             default: 20
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of research
           content:
@@ -1947,6 +2029,8 @@ paths:
                   items:
                     $ref: '#/components/schemas/Source'
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Research created
           content:
@@ -1974,6 +2058,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Research details
           content:
@@ -2017,6 +2103,8 @@ paths:
                   items:
                     $ref: '#/components/schemas/Source'
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Research updated
           content:
@@ -2058,6 +2146,8 @@ paths:
                   type: integer
                   enum: [-1, 0, 1]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Vote recorded
           content:
@@ -2082,6 +2172,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of voting records
           content:
@@ -2131,6 +2223,8 @@ paths:
             type: string
           description: Search query
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of campaigns
           content:
@@ -2187,6 +2281,8 @@ paths:
                   type: string
                   enum: [active, paused]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Campaign created
           content:
@@ -2215,6 +2311,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Campaign details
           content:
@@ -2265,6 +2363,8 @@ paths:
                 completionSummary:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Campaign updated
           content:
@@ -2301,6 +2401,8 @@ paths:
                   type: string
                   enum: [active, paused, completed, archived]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Status updated
           content:
@@ -2333,6 +2435,8 @@ paths:
             enum: [popular, new, downloads]
             default: popular
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of assets
           content:
@@ -2383,6 +2487,8 @@ paths:
                 aiGenerated:
                   type: boolean
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Asset created
           content:
@@ -2426,6 +2532,8 @@ paths:
                 description:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Asset uploaded
           content:
@@ -2448,6 +2556,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Batch vote data
           content:
@@ -2477,6 +2587,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Asset details
           content:
@@ -2518,6 +2630,8 @@ paths:
                 description:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Asset updated
           content:
@@ -2546,6 +2660,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Asset deleted
           content:
@@ -2573,6 +2689,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: File content
           content:
@@ -2598,6 +2716,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Download tracked
           content:
@@ -2639,6 +2759,8 @@ paths:
                   type: integer
                   enum: [-1, 0, 1]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Vote recorded
           content:
@@ -2684,6 +2806,8 @@ paths:
                   type: string
                   enum: [twitter, facebook, email, linkedin, other]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Share tracked
           content:
@@ -2717,6 +2841,8 @@ paths:
             enum: [new, top]
             default: new
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of comments
           content:
@@ -2754,6 +2880,8 @@ paths:
                 parentId:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Comment created
           content:
@@ -2794,6 +2922,8 @@ paths:
                 content:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Comment updated
           content:
@@ -2822,6 +2952,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Comment deleted
           content:
@@ -2863,6 +2995,8 @@ paths:
                   type: integer
                   enum: [-1, 0, 1]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Vote recorded
           content:
@@ -2895,6 +3029,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Pin status toggled
           content:
@@ -2917,6 +3053,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of events
           content:
@@ -2957,6 +3095,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Activity metrics
           content:
@@ -2991,6 +3131,8 @@ paths:
             type: integer
             default: 20
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Activity feed
           content:
@@ -3015,6 +3157,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Reach metrics
           content:
@@ -3055,6 +3199,8 @@ paths:
             type: integer
             default: 20
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of debates
           content:
@@ -3088,6 +3234,8 @@ paths:
                 description:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Debate created
           content:
@@ -3110,6 +3258,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Debate details
           content:
@@ -3158,6 +3308,8 @@ paths:
                   type: string
                   enum: [pro, con]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Argument created
           content:
@@ -3199,6 +3351,8 @@ paths:
                   type: integer
                   enum: [-1, 0, 1]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Vote recorded
           content:
@@ -3242,6 +3396,8 @@ paths:
                   type: string
                   enum: [spam, harassment, misinformation, off-topic]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Flag recorded
           content:
@@ -3261,6 +3417,8 @@ paths:
         - BearerAuth: []
         - ApiKeyAuth: []
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Moderation queue
           content:
@@ -3307,6 +3465,8 @@ paths:
                 reason:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Action taken
           content:
@@ -3328,6 +3488,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of cross-references
           content:
@@ -3362,6 +3524,8 @@ paths:
                   type: string
                   enum: [related, amendment, supersedes, conflicts]
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Cross-reference created
           content:
@@ -3387,6 +3551,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Cross-reference deleted
           content:
@@ -3430,6 +3596,8 @@ paths:
             type: integer
             default: 20
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Search results
           content:
@@ -3453,6 +3621,8 @@ paths:
         - BearerAuth: []
         - ApiKeyAuth: []
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Bookmarked policies
           content:
@@ -3474,6 +3644,8 @@ paths:
         - BearerAuth: []
         - ApiKeyAuth: []
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Dashboard data
           content:
@@ -3526,6 +3698,8 @@ paths:
             type: integer
             default: 20
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of representatives
           content:
@@ -3553,6 +3727,8 @@ paths:
             schema:
               $ref: '#/components/schemas/Representative'
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Representative created
           content:
@@ -3575,6 +3751,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Representative details
           content:
@@ -3604,6 +3782,8 @@ paths:
             schema:
               $ref: '#/components/schemas/Representative'
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Representative updated
           content:
@@ -3627,6 +3807,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Representative deleted
           content:
@@ -3649,6 +3831,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: Voting records
           content:
@@ -3692,6 +3876,8 @@ paths:
                 notes:
                   type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: Vote recorded
           content:
@@ -3711,6 +3897,8 @@ paths:
         - BearerAuth: []
         - ApiKeyAuth: []
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: List of API keys
           content:
@@ -3747,6 +3935,8 @@ paths:
                   type: string
                   format: date-time
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '201':
           description: API key created
           content:
@@ -3775,6 +3965,8 @@ paths:
           schema:
             type: string
       responses:
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '200':
           description: API key revoked
           content:

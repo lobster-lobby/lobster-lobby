@@ -61,7 +61,10 @@ func main() {
 		startSearchIndexRebuild(deps.policyRepo, deps.searchSvc, logger)
 	}
 
-	r := newRouter(cfg, deps, logger)
+	r, err := newRouter(cfg, deps, logger)
+	if err != nil {
+		logger.Fatal("invalid TRUSTED_PROXIES configuration")
+	}
 	runServer(cfg.Port, r, logger)
 }
 
