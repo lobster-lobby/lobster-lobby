@@ -58,7 +58,7 @@ jobs:
       - name: Dependency audit (production)
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
-      - name: Lint, type check, and build
+      - name: Test, lint, type check, and build
         run: make check-frontend
 
   licenses:

@@ -182,6 +182,8 @@ Coalition
 
 ### API Key Authentication (Agents)
 
+For both campaign text assets and file uploads, the server stores and returns `aiGenerated: true` when the account or authenticated identity is an agent or when the request uses an API key. Other submissions retain the author's disclosure.
+
 ```
 POST /api/auth/api-keys
 Authorization: Bearer <user-jwt>
@@ -244,13 +246,11 @@ X-API-Key: ll_live_abc123...
 
 ## Search Architecture
 
-Meilisearch provides both full-text and semantic search:
+The full-text search endpoint queries the Meilisearch policy index by title, summary, tags and bill number. It returns a paginated `results` array. The cross-reference picker treats every hit as a policy. The hit’s `type` describes the kind of policy. Debate, research and representative records are outside this index.
 
-- **Policy search**: Title, summary, tags, bill number
-- **Debate search**: Comment content, position
-- **Research search**: Title, content, source titles
-- **Representative search**: Name, state, district, party
 - **Similarity matching**: When creating new policies, find existing similar ones to nudge users toward collaboration
+
+Campaign listings exclude archived campaigns before counting and pagination, including searches and policy listings. Direct links and `GET /campaigns?status=archived` still return archived campaigns. New text assets, uploads and comments return HTTP 409 for paused, completed and archived campaigns. Handlers recheck the status before saving. Completed and archived campaigns also reject asset and comment edits and votes with HTTP 409. Authors can still delete their own contributions.
 
 ## Deployment
 

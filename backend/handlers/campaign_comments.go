@@ -104,6 +104,10 @@ func (h *CampaignCommentHandler) Create(c *gin.Context) {
 		return
 	}
 
+	if !campaignAcceptsContributions(c, campaign) {
+		return
+	}
+
 	userIDStr, _ := c.Get(middleware.ContextUserID)
 	userID, err := bson.ObjectIDFromHex(userIDStr.(string))
 	if err != nil {
@@ -164,6 +168,9 @@ func (h *CampaignCommentHandler) Create(c *gin.Context) {
 		return
 	}
 
+	if !campaignWritable(c, h.campaigns, campaign.ID, newContribution) {
+		return
+	}
 	if err := h.comments.Create(c, comment); err != nil {
 		reqLog(c, h.logger).Error("failed to create comment", zap.Error(err))
 		respondError(c, http.StatusInternalServerError, "failed to create comment")
@@ -267,6 +274,9 @@ func (h *CampaignCommentHandler) Update(c *gin.Context) {
 
 	updates := bson.M{"body": *req.Body}
 
+	if !campaignWritable(c, h.campaigns, campaign.ID, editOrVote) {
+		return
+	}
 	updatedComment, err := h.comments.Update(c, commentID, updates)
 	if err != nil {
 		reqLog(c, h.logger).Error("failed to update comment", zap.Error(err))
@@ -457,6 +467,9 @@ func (h *CampaignCommentHandler) Vote(c *gin.Context) {
 		return
 	}
 
+	if !campaignWritable(c, h.campaigns, campaign.ID, editOrVote) {
+		return
+	}
 	newVote, err := h.comments.ToggleVote(c, commentID, userIDStr.(string), req.Value)
 	if err != nil {
 		reqLog(c, h.logger).Error("failed to toggle vote", zap.Error(err))

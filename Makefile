@@ -1,6 +1,6 @@
 GOFLAGS ?= -trimpath
 
-.PHONY: check test fmt-check vet lint test-backend test-scripts lint-frontend typecheck-frontend build-frontend check-backend check-frontend license-check
+.PHONY: check test fmt-check vet lint test-backend test-scripts test-frontend lint-frontend typecheck-frontend build-frontend check-backend check-frontend license-check
 
 check: check-backend check-frontend license-check
 
@@ -8,7 +8,7 @@ test: test-backend
 
 check-backend: fmt-check vet lint test-backend test-scripts
 
-check-frontend: lint-frontend typecheck-frontend build-frontend
+check-frontend: test-frontend lint-frontend typecheck-frontend build-frontend
 
 fmt-check:
 	@unformatted=$$(gofmt -l backend); \
@@ -30,6 +30,9 @@ test-backend:
 
 test-scripts:
 	./scripts/deploy_test.sh
+
+test-frontend:
+	cd frontend && npm test
 
 lint-frontend:
 	cd frontend && npm run lint

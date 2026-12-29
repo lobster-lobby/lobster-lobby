@@ -119,7 +119,7 @@ func (r *CampaignRepository) FindByPolicy(ctx context.Context, policyID string) 
 		return []models.Campaign{}, nil
 	}
 
-	filter := bson.M{"policyId": oid}
+	filter := bson.M{"policyId": oid, "status": bson.M{"$ne": models.CampaignStatusArchived}}
 	cursor, err := r.coll.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
 	if err != nil {
 		return nil, err
@@ -146,7 +146,7 @@ func (r *CampaignRepository) List(ctx context.Context, opts CampaignListOpts) ([
 		opts.PerPage = 20
 	}
 
-	filter := bson.M{}
+	filter := bson.M{"status": bson.M{"$ne": models.CampaignStatusArchived}}
 
 	if opts.Status != "" {
 		filter["status"] = opts.Status

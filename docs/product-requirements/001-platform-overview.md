@@ -47,7 +47,7 @@ Lobster Lobby is an open-source, non-profit platform that crowdsources policy re
 
 **[LL-001-R43]** The API does NOT follow this same rule. API endpoints MAY require authentication (via JWT or API key) for both read and write operations. Public frontend access is achieved through the web application, not through unrestricted API access. This allows rate limiting, abuse prevention, and usage tracking at the API level while keeping the user-facing experience open.
 
-**[LL-001-R45]** Anonymous API requests MUST share a per-IP budget of 60 requests per minute. Login and registration MUST share 10 requests per minute per IP. Token refresh MUST have a separate budget of 30 requests per minute per IP. Each IPv6 /64 MUST share one address budget. Startup MUST reject trusted proxy ranges covering every address. Signed-in users MUST receive 120 requests per minute per user. API keys MUST receive 60 requests per minute per key unless the key has a configured override. A limited session refresh MUST keep the session and retry after the indicated delay. Login and registration MUST explain the wait. Each budget starts full and refills continuously. The API MUST return HTTP 429 with a Retry-After header when a budget is exhausted. Only configured trusted proxies may supply client addresses. Clients behind the same trusted proxy MUST retain independent budgets.
+**[LL-001-R45]** Anonymous API requests MUST share a per-IP budget of 60 requests per minute. Login and registration MUST share 10 requests per minute per IP. Token refresh MUST have a separate budget of 30 requests per minute per IP. Each IPv6 /64 MUST share one address budget. Startup MUST reject trusted proxy ranges that individually or together cover every IPv4 or every IPv6 address. Signed-in users MUST receive 120 requests per minute per user. API keys MUST receive 60 requests per minute per key unless the key has a configured override. A limited session refresh MUST keep the session and retry after the indicated delay. Login and registration MUST explain the wait. Each budget starts full and refills continuously. The API MUST return HTTP 429 with a Retry-After header when a budget is exhausted. Only configured trusted proxies may supply client addresses. Clients behind the same trusted proxy MUST retain independent budgets.
 
 **[LL-001-R44]** Unauthenticated visitors MUST see clear, non-intrusive prompts to register when they attempt a participation action (e.g., clicking "Join Debate" shows a login/register modal, not a redirect).
 
@@ -205,11 +205,11 @@ Each policy has its own dashboard with tabbed modules.
 
 ## 9. Search
 
-**[LL-001-R35]** The platform MUST provide full-text search across all content types (policies, debates, research).
+**[LL-001-R35]** The platform MUST provide full-text search of policy titles, summaries, tags and bill numbers. The cross-reference picker MUST read the search response’s `results` array, exclude the current policy and link each selection as a policy. Search does not include research or debate entries.
 
 **[LL-001-R36]** The platform MUST provide semantic search for policy similarity matching.
 
-**[LL-001-R37]** Search results MUST be filterable by content type, policy level, date range, and engagement metrics.
+**[LL-001-R37]** Search results MUST be filterable by policy type, level, state, status, date range and engagement metrics. Date range and engagement filters are not yet implemented.
 
 ---
 

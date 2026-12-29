@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"net"
+	"net/netip"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -148,17 +148,12 @@ func newRouter(cfg *config.Config, deps *appDeps, logger *zap.Logger) (*gin.Engi
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	for _, proxy := range cfg.TrustedProxies {
-		if _, network, err := net.ParseCIDR(proxy); err == nil {
-			ones, bits := network.Mask.Size()
-			if ones == 0 || (bits == 128 && ones == 96 && network.IP.To4() != nil) {
-				return nil, errors.New("trusted proxy range cannot cover every address")
-			}
-		}
-	}
 	r := gin.New()
 	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		return nil, err
+	}
+	if trustsEveryAddress(cfg.TrustedProxies) {
+		return nil, errors.New("trusted proxy ranges cannot cover every address")
 	}
 	r.Use(middleware.RequestID())
 	r.Use(middleware.Recovery(logger))
@@ -349,4 +344,38 @@ func registerCommunityRoutes(api *gin.RouterGroup, d *appDeps) {
 	keys.POST("", d.apiKeys.Create)
 	keys.GET("", d.apiKeys.List)
 	keys.DELETE("/:id", d.apiKeys.Delete)
+}
+
+// Gin has validated the entries. Merge sibling prefixes until either family
+// reaches /0. Duplicates and nested ranges must not count as two siblings.
+func trustsEveryAddress(proxies []string) bool {
+	seen := make(map[netip.Prefix]bool)
+	hasChild := make(map[netip.Prefix]bool)
+	for _, entry := range proxies {
+		p, err := netip.ParsePrefix(entry)
+		if err != nil {
+			addr, err := netip.ParseAddr(entry)
+			if err != nil {
+				return true
+			}
+			p = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		p = p.Masked()
+		if p.Addr().Is4In6() && p.Bits() >= 96 {
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
+		}
+		for !seen[p] {
+			if p.Bits() == 0 {
+				return true
+			}
+			seen[p] = true
+			parent := netip.PrefixFrom(p.Addr(), p.Bits()-1).Masked()
+			if !hasChild[parent] {
+				hasChild[parent] = true
+				break
+			}
+			p = parent
+		}
+	}
+	return false
 }

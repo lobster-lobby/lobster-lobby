@@ -347,7 +347,7 @@ func TestCampaignCommentRepository_GetUserVote(t *testing.T) {
 	userID := bson.NewObjectID().Hex()
 
 	// No vote yet
-	vote, err := repo.GetUserVote(ctx, comment.ID.Hex(), userID)
+	vote, err := campaignVote(repo, ctx, comment.ID.Hex(), userID)
 	if err != nil {
 		t.Fatalf("GetUserVote failed: %v", err)
 	}
@@ -360,7 +360,7 @@ func TestCampaignCommentRepository_GetUserVote(t *testing.T) {
 		t.Fatalf("ToggleVote failed: %v", err)
 	}
 
-	vote, err = repo.GetUserVote(ctx, comment.ID.Hex(), userID)
+	vote, err = campaignVote(repo, ctx, comment.ID.Hex(), userID)
 	if err != nil {
 		t.Fatalf("GetUserVote failed: %v", err)
 	}
@@ -484,11 +484,11 @@ func TestCampaignCommentRepository_DeleteRemovesVotes(t *testing.T) {
 	}
 
 	// Verify votes are also deleted
-	vote1, err := repo.GetUserVote(ctx, comment.ID.Hex(), user1)
+	vote1, err := campaignVote(repo, ctx, comment.ID.Hex(), user1)
 	if err != nil {
 		t.Fatalf("GetUserVote user1 failed: %v", err)
 	}
-	vote2, err := repo.GetUserVote(ctx, comment.ID.Hex(), user2)
+	vote2, err := campaignVote(repo, ctx, comment.ID.Hex(), user2)
 	if err != nil {
 		t.Fatalf("GetUserVote user2 failed: %v", err)
 	}
@@ -496,4 +496,9 @@ func TestCampaignCommentRepository_DeleteRemovesVotes(t *testing.T) {
 	if vote1 != 0 || vote2 != 0 {
 		t.Errorf("expected votes to be removed after comment deletion")
 	}
+}
+
+func campaignVote(repo *CampaignCommentRepository, ctx context.Context, commentID, userID string) (int, error) {
+	votes, err := repo.GetBatchUserVotes(ctx, []string{commentID}, userID)
+	return votes[commentID], err
 }

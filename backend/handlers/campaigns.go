@@ -55,11 +55,6 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 		Status      string             `json:"status"`
 	}
 
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondError(c, http.StatusBadRequest, err.Error())
-		return
-	}
-
 	userIDStr, exists := c.Get(middleware.ContextUserID)
 	if !exists {
 		respondError(c, http.StatusUnauthorized, "authentication required")
@@ -82,6 +77,16 @@ func (h *CampaignHandler) Create(c *gin.Context) {
 		respondError(c, http.StatusUnauthorized, "user not found")
 		return
 	}
+	if agentSubmission(c, user) {
+		respondError(c, http.StatusForbidden, "campaign creation requires a human account signed in without an API key")
+		return
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
 	if user.Reputation.Score < 50 {
 		respondError(c, http.StatusForbidden, "reputation must be at least 50 to create campaigns")
 		return

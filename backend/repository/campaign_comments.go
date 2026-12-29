@@ -221,32 +221,6 @@ func (r *CampaignCommentRepository) ToggleVote(ctx context.Context, commentID, u
 	return value, nil
 }
 
-// GetUserVote returns the user's vote on a comment (0 if not voted).
-func (r *CampaignCommentRepository) GetUserVote(ctx context.Context, commentID, userID string) (int, error) {
-	commentOID, err := bson.ObjectIDFromHex(commentID)
-	if err != nil {
-		return 0, nil
-	}
-	userOID, err := bson.ObjectIDFromHex(userID)
-	if err != nil {
-		return 0, nil
-	}
-
-	var vote models.CampaignCommentVote
-	err = r.voteColl.FindOne(ctx, bson.M{
-		"commentId": commentOID,
-		"userId":    userOID,
-	}).Decode(&vote)
-
-	if err == mongo.ErrNoDocuments {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return vote.Value, nil
-}
-
 // GetBatchUserVotes returns user votes for multiple comments.
 func (r *CampaignCommentRepository) GetBatchUserVotes(ctx context.Context, commentIDs []string, userID string) (map[string]int, error) {
 	userOID, err := bson.ObjectIDFromHex(userID)
